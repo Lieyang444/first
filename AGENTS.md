@@ -16,17 +16,19 @@
 
 本仓库根是工作空间主仓库（superproject）：只承载工作空间级关切——规格（`openspec/`）、技能（`superpowers/`）、命令面（`harness/` + `Makefile`）、跨会话记忆（`context/`、`tasks/`）。产品代码全部位于两个 git submodule 中，主仓库通过 `.gitmodules` + gitlink（按 commit sha 引用指针，非内容跟踪）引入：
 
-| 子模块 | 路径（根下） | 远端（`.gitmodules` 相对 URL） | 职责定位 | 技术栈 |
+| 子模块 | 路径（根下） | 远端（`.gitmodules` URL） | 职责定位 | 技术栈 |
 | --- | --- | --- | --- | --- |
-| frontend | `frontend/` | `../frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Vue 3.5 + Vite 8 + Vitest 5（npm 项目 `my-first-project-frontend`） |
-| backend | `backend/` | `../backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Maven，根包 `com.example.app` |
+| frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Vue 3.5 + Vite 8 + Vitest 5（npm 项目 `my-first-project-frontend`） |
+| backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Maven，根包 `com.example.app` |
+
+主仓库远端为 `https://github.com/Lieyang444/first.git`。
 
 ### 路径与命名约定
 
 - 子模块名 = 目录名 = `frontend` / `backend`，小写单词，固定位于工作空间根下，不嵌套、不改名。
-- 远端为工作空间根的同级 bare 仓库 `frontend.git` / `backend.git`；`.gitmodules` 中用相对 URL（`../<name>.git`），解析基准是主仓库根目录。接入真实托管平台时仅替换 URL，路径与名称不变。
+- 正式远端为 GitHub 仓库（主 `first`，子模块 `first_frontend` / `first_backend`，命名 = 主仓名 + 下划线 + 子模块名）。工作空间根下另有同级 bare 仓库 `frontend.git` / `backend.git` 作为本地备份远端（子模块内 remote 名 `local`），仅作离线备份，不作为引用来源。
 - 子模块工作树内的 `.git` 是指针文件（`gitdir: ../.git/modules/<name>`），对象库统一收纳在主仓库 `.git/modules/<name>/`（由 `git submodule absorbgitdirs` 保证）。
-- 新增子模块固定流程：先备好远端仓库 → `git submodule add ../<name>.git <name>`（路径即名称，一次到位）→ `git submodule absorbgitdirs` → 更新本文件子模块章节 → 提交。`.gitmodules` 属工作空间级配置，调整须走 openspec 变更并记 ADR。
+- 新增子模块固定流程：先在 GitHub 备好远端仓库（命名 `first_<name>`）→ `git submodule add <url> <name>`（路径即名称，一次到位）→ `git submodule absorbgitdirs` → 更新本文件子模块章节 → 提交。`.gitmodules` 属工作空间级配置，调整须走 openspec 变更并记 ADR。
 
 ### frontend 子模块
 
