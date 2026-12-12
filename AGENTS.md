@@ -12,9 +12,59 @@
 
 不要一次性读取全部内容；只加载与当前变更相关的规格与技能（上下文卫生优先）。
 
+## 子模块（AIWorkSpace 工作空间结构）
+
+本仓库根是工作空间主仓库（superproject）：只承载工作空间级关切——规格（`openspec/`）、技能（`superpowers/`）、命令面（`harness/` + `Makefile`）、跨会话记忆（`context/`、`tasks/`）。产品代码全部位于两个 git submodule 中，主仓库通过 `.gitmodules` + gitlink（按 commit sha 引用指针，非内容跟踪）引入：
+
+| 子模块 | 路径（根下） | 远端（`.gitmodules` 相对 URL） | 职责定位 | 技术栈 |
+| --- | --- | --- | --- | --- |
+| frontend | `frontend/` | `../frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Vue 3.5 + Vite 8 + Vitest 5（npm 项目 `my-first-project-frontend`） |
+| backend | `backend/` | `../backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Maven，根包 `com.example.app` |
+
+### 路径与命名约定
+
+- 子模块名 = 目录名 = `frontend` / `backend`，小写单词，固定位于工作空间根下，不嵌套、不改名。
+- 远端为工作空间根的同级 bare 仓库 `frontend.git` / `backend.git`；`.gitmodules` 中用相对 URL（`../<name>.git`），解析基准是主仓库根目录。接入真实托管平台时仅替换 URL，路径与名称不变。
+- 子模块工作树内的 `.git` 是指针文件（`gitdir: ../.git/modules/<name>`），对象库统一收纳在主仓库 `.git/modules/<name>/`（由 `git submodule absorbgitdirs` 保证）。
+- 新增子模块固定流程：先备好远端仓库 → `git submodule add ../<name>.git <name>`（路径即名称，一次到位）→ `git submodule absorbgitdirs` → 更新本文件子模块章节 → 提交。`.gitmodules` 属工作空间级配置，调整须走 openspec 变更并记 ADR。
+
+### frontend 子模块
+
+- 目录：`index.html`、`vite.config.js`（dev server 将 `/api` 代理到 `http://localhost:8080`）、`package.json`、`src/`（`main.js` 入口、`App.vue`、`api.js` API 封装、`__tests__/` Vitest 用例）。
+- 命令（在子模块内或由根 Makefile 聚合执行）：`npm install` / `npm test` / `npm run dev`（:5173）/ `npm run build`（产物 `dist/`）。
+- 约定：`node_modules/`、`dist/` 由子模块自带 `.gitignore` 排除，永不入库。
+
+### backend 子模块
+
+- 目录：`pom.xml`（无父 POM，独立 Maven 项目）、`src/main/java/com/example/app/`（`Application` 入口 + 按 capability 分包，如 `task/`）、`src/main/resources/application.yml`（:8080）、`src/test/java/`（含 HTTP 端到端测试）。
+- 命令（根 Makefile 已用 `mvn -f backend/pom.xml ...` 聚合并保持兼容）：`mvn test` / `mvn spring-boot:run` / `mvn -DskipTests package`。
+- 约定：`target/` 由子模块自带 `.gitignore` 排除，永不入库。
+
+### 与主项目的协作方式
+
+- 根 `Makefile` 是跨仓库操作的统一入口（`make setup / test / build / dev-backend / dev-frontend / verify`），子模块转换后路径未变，命令面无需调整。
+- 跨仓库契约是 `/api` REST 接口：接口变更先改 `openspec/` 规格，再改 backend，最后 frontend 联调，收尾更新主仓库 gitlink。
+- 提交顺序固定"先子后主"：先在子模块内 commit 并 push 获得稳定 sha，再回主仓库 `git add <子模块路径>` 提交 gitlink；否则主仓库引用远端取不到的 commit（dangling gitlink），他人 `--recurse-submodules` 克隆会失败。
+- 日常操作：克隆用 `git clone --recurse-submodules <url>`（本地 file 协议加 `-c protocol.file.allow=always`）；已克隆的用 `git submodule update --init --recursive`；同步子模块远端主干用 `git submodule update --remote`；`git submodule status` 前缀 `+` 表示工作树 sha 与主仓库记录不一致，需补提交。
+- 子模块内分支约定与主仓库一致（`feat/<change-id>` 等），提交信息同样遵循 Conventional Commits 并引用 change id；不要在子模块里留未推送的长期分支让主仓库指针悬空。
+
+### 更新本文件时的子模块信息点清单
+
+工作空间结构变化后，检查子模块章节是否仍覆盖以下关键信息点：
+
+1. 每个子模块的职责边界（做什么、明确不做什么）；
+2. 技术栈与版本基线；
+3. 目录结构与入口文件；
+4. 构建 / 测试 / 启动命令及执行位置；
+5. 仓库间契约（API 前缀、代理、端口、联调方式）；
+6. 子模块路径、命名约定与远端 URL 规则（含新增子模块流程）；
+7. 提交与同步顺序（先子后主）及悬空指针防护；
+8. 根命令面（Makefile / `harness/commands.md`）如何覆盖子模块；
+9. 主仓库与子模块的职责划分（什么改动放哪里、规格与代码的归属关系）。
+
 ## 硬性规则
 
-1. **无变更不写产品代码**：任何 `src/`、`tests/`、`scripts/` 的改动必须归属于 `openspec/changes/<change-id>/` 下的某个在途变更。纯文档勘误、格式修复除外。
+1. **无变更不写产品代码**：任何 `src/`、`tests/`、`scripts/` 或子模块（`frontend/`、`backend/`）内产品代码的改动必须归属于 `openspec/changes/<change-id>/` 下的某个在途变更。纯文档勘误、格式修复除外。
 2. **先计划后动手**：新需求先走 propose（proposal + delta specs + tasks），人确认后再实施。实施前若需求模糊，先执行技能 `superpowers/skills/brainstorming/SKILL.md`。
 3. **TDD 强制**：实现任务遵循 `test-driven-development` 技能——先写失败测试并观察其失败，再写最小实现使其通过。先写实现后补的测试一律删除重写。
 4. **只用注册的命令**：运行命令前先查 `harness/commands.md`；没有合适的 target 就先到 Makefile/scripts 里补一个，再执行。不要即兴发明命令序列。
