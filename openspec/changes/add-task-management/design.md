@@ -46,6 +46,18 @@
 
 PATCH 用 `JsonNode` 承载请求体而非普通 DTO，因为 record/POJO 无法区分"字段没出现"与"字段值为 null"。语义定为：未出现 → 保持原值；显式 `null` → 可选字段清空或回落缺省（`dueDate`→null、`tags`→`[]`、`priority`→`MEDIUM`），`title` 必填不可置 null。
 
+### D-7 度量口径与响应可预测性（spec 审查后追加）
+
+spec 原文用「个字符」「去首尾空白」却不定义口径，实测会分叉出两套实现，故在此钉死并同步实现。
+
+| 维度 | 采纳 | 备选与否决理由 |
+| --- | --- | --- |
+| 字符计数 | Unicode 码点（`String#codePointCount`） | 否：`String#length()` 按 UTF-16 代码单元，`"😀"` 记 2，中文 emoji 混排时下限判定与文案报数都会失真 |
+| 空白 | `Character#isWhitespace`，即 `String#strip()` | 否：`String#trim()` 只去 `<= U+0020`，中文常用的 U+3000 全角空格去不掉，"去首尾空白后 3 个字符"这类断言在两种口径下结果不同。代价：U+00A0 不换行空格按 Java 口径不算空白，已在 spec 中显式声明 |
+| 标签项数 | 归一化（去空白 → 丢空白 → 去重）之后判定 ≤10；归一化前只对原始长度做 1000 的硬上限 | 否：只按原始长度判定会让 `["工作"," 工作 ", …×11]` 这类"去重后只剩 2 项"的合法请求被拒；只按归一化后判定则单个请求可构造数万元素先被全量解析再判，故加硬上限兜底 |
+| 时间戳 | 写入时截断到微秒，序列化为 ISO-8601 UTC，小数秒固定为 0/3/6 位 | 否：不截断则出现纳秒 9 位小数，客户端解析与测试断言都无法预测。截断到秒被否决——会让同一秒内的创建与 PATCH 得到相同 `updatedAt`，列表排序失去判定力 |
+| 404 回显 | 路径段原文，但截断到 64 个码点 | 否：不截断则响应体长度随探测输入线性增长（实测 300 字符 id → 339 字节）。真实 id 恒为 36 字符，截断不影响正常前端定位失败行 |
+
 ## 数据与接口形态
 
 字段命名一律 camelCase，前后端一致（前端接入时不改名）。
@@ -55,11 +67,11 @@ PATCH 用 `JsonNode` 承载请求体而非普通 DTO，因为 record/POJO 无法
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
 | `taskId` | string | UUID，服务端生成 |
-| `title` | string | 去首尾空白后 10–200 字 |
-| `tags` | string[] | 见 D-5；缺省 `[]`，不为 null |
+| `title` | string | 去首尾空白后 10–200 个字符（码点，见 D-7） |
+| `tags` | string[] | 见 D-5 与 D-7；缺省 `[]`，不为 null |
 | `priority` | string enum | `LOW` \| `MEDIUM` \| `HIGH`，大小写敏感；缺省 `MEDIUM` |
 | `dueDate` | string \| null | `YYYY-MM-DD` 合法日期；缺省 null；允许早于当天 |
-| `createdAt` / `updatedAt` | string | ISO-8601 UTC |
+| `createdAt` / `updatedAt` | string | ISO-8601 UTC，小数秒 0/3/6 位（D-7） |
 
 端点：
 

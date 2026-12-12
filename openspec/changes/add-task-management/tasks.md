@@ -36,6 +36,16 @@
 - [x] 5.4 提交信息遵循 Conventional Commits 并引用 change id，例如 `feat(task): add task data model and api (add-task-management)`
 - [ ] 5.5 归档（由人决定时机）：把 delta 逐条合入 `openspec/specs/task/spec.md`，变更目录移入 `openspec/changes/archive/2026-12-12-add-task-management/`
 
+## 6. spec 审查与修订（人审核后追加）
+
+按「安全 / 数据设计 / 逻辑 / 异常路径 / 可测性」五类审查 delta spec，得出 10 条必须修改（M1–M10）与 10 条强烈建议修改（R1–R10），另有 3 条经论证不予采纳（X1–X3）。
+
+- [x] 6.1 **RED**：为 4 条会改变运行时行为的修订补测试（度量口径码点/空白、归一化后计数、时间戳格式、404 回显上限），`mvn -Dtest=TaskRulesTest,TaskApiHttpTest test` 记录 10 条新断言失败
+- [x] 6.2 **GREEN**：`TaskRules` 改用 `strip()` + `codePointCount`，标签项数改在归一化后判定并加原始长度硬上限 1000 与控制字符拒绝；`TaskService.clockNow()` 截断到微秒；`TaskApiAdvice.truncate()` 把 404 回显截断到 64 码点
+- [x] 6.3 重写 `specs/task/spec.md`：新增「字段度量口径（字符与空白）」「错误响应与通用约定」「访问边界与容量取舍」三个 Requirement 与字段属性总表；收窄 404 契约作用域与「存在性优先」条款；补齐创建侧可选字段、`tags` 元素类型、控制字符、请求侧字段白名单等缺口（M1–M10、R1–R10 全部落地）
+- [x] 6.4 同步 `design.md`：追加 D-7 记录度量口径与响应可预测性的取舍，更新视图表的时间戳精度
+- [x] 6.5 运行 `make verify` 全绿并记录；确认仍未触碰 `openspec/specs/`、未新增依赖
+
 ## 验证记录
 
 ### 基线（1.3，改动前）
@@ -113,3 +123,37 @@ make verify 退出码 0
 | 局部更新任务 | `update_onlySubmittedField_otherFieldsKeepOriginalValues`、`update_explicitNullClearsOptionalFieldsOrFallsBackToDefault`、`update_replacesTagsEntirelyInsteadOfAppending`、`update_withNoUpdatableField_returns400AndKeepsOriginal`、`update_withInvalidOptionalValue_returns400AndWritesNothing`、`update_refreshesUpdatedAtButKeepsCreatedAt` |
 | 「任务不存在」一致处理策略 | `update_missingTaskId_returns404WithOnlyErrorAndTaskId`、`notFound_isIdenticalAcrossGetPatchAndDelete`、`malformedTaskIdIsTreatedExactlyLikeMissing`、`deletedTaskIsIndistinguishableFromNeverExisting`、`existenceIsJudgedBeforeFieldValidation` |
 | 删除任务 | `delete_existingTask_returns204AndHidesItEverywhere`、`delete_twice_returns404` |
+| 字段度量口径（字符与空白） | `TaskRulesTest.titleLengthCountsCodePointsNotUtf16Units`、`titleStripsIdeographicSpaceButKeepsNonBreakingSpace`、`tagLengthCountsCodePointsNotUtf16Units` |
+| 错误响应与通用约定 | `create_timestampsMatchPatchedIsoInstantFormat`、`update_unparsableBodyOnMissingTask_stillReturns400BodyError`（另：415/405 与 5xx 为声明式范围外条款，不断言形状） |
+| 访问边界与容量取舍 | `create_ignoresReservedAndUnknownFields`（白名单面）；无认证、无限流、无并发保护、重启清空四条为对既有实现与 `proposal.md` Out of Scope 的声明式承诺，无可自动化断言，人工核对 |
+
+修订新增（6.1）另外命中：`create_withElevenTagsDeduplicatingToTwo_returns201`、`create_withControlCharacterInTag_returns400FieldError`、`notFound_echoesAtMostSixtyFourCodePointsOfTaskId`；`TaskRulesTest.tagCountIsJudgedAfterNormalizationNotOnRawSize`、`tagCountMessageReportsNormalizedSize`、`tagRejectsEmbeddedControlCharacters`、`rawTagArrayBeyondHardCapIsRejectedBeforeNormalization`。
+
+### 6.1 RED（修订断言先失败）
+
+```
+[ERROR] Tests run: 20, Failures: 5, Errors: 1 -- in com.example.app.task.TaskRulesTest
+[ERROR] Tests run: 39, Failures: 4 -- in com.example.app.task.TaskApiHttpTest
+  titleLengthCountsCodePointsNotUtf16Units        expected 当前 9 个（实现按 UTF-16 报 11）
+  titleStripsIdeographicSpaceButKeepsNonBreakingSpace  trim() 未去 U+3000
+  tagLengthCountsCodePointsNotUtf16Units          同上
+  tagRejectsEmbeddedControlCharacters             未校验控制字符，未抛异常
+  tagCountIsJudgedAfterNormalizationNotOnRawSize  归一化前计数，11 项直接 400
+  tagCountMessageReportsNormalizedSize            文案报的是原始计数
+  create_timestampsMatchPatchedIsoInstantFormat   纳秒 9 位小数不匹配 0/3/6 位
+  create_withElevenTagsDeduplicatingToTwo…        expected 201 but was 400
+  create_withControlCharacterInTag…               expected 400 but was 201
+  notFound_echoesAtMostSixtyFourCodePointsOfTaskId  回显 300 个字符未截断
+```
+
+### 6.2/6.5 GREEN + 全量
+
+```
+[INFO] Tests run: 20, Failures: 0, Errors: 0 -- in com.example.app.task.TaskRulesTest
+[INFO] Tests run: 39, Failures: 0, Errors: 0 -- in com.example.app.task.TaskApiHttpTest
+[INFO] Tests run: 62, Failures: 0, Errors: 0, Skipped: 0     # make verify（49 → 62）
+      Tests  3 passed (3)                                     # 前端 vitest 未受影响
+make verify 退出码 0
+```
+
+修订后复核：`git diff backend/pom.xml` 仍为空（零新增依赖）；`git status --short openspec/specs` 为空（当前真相未动）。
