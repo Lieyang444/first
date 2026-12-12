@@ -10,7 +10,7 @@ OpenSpec 约定文件：所有 change 与所有 AI 会话共享的项目级上�
 
 ## 技术栈（set-up-toolchain 落地，2026-12-12）
 
-- **后端** `backend/`：Java 21（release）+ Spring Boot 4.2.0（`spring-boot-starter-webmvc`）+ Maven 独立项目；根包 `com.example.app`
+- **后端** `backend/`：Java 21（release）+ Spring Boot 4.2.0（`spring-boot-starter-webmvc`）+ Spring AI 2.1.0（`spring-ai-bom` 管理，openai starter，缺省不装配）+ Maven 独立项目；根包 `com.example.app`（add-spring-ai，2026-12-12）
 - **前端** `frontend/`：Next.js 16.5（App Router）+ React 19 + Vitest 5 独立 npm 项目；`/api/*` 由薄 BFF（Route Handlers）服务端转发 :8080（migrate-frontend-to-nextjs，2026-12-12）
 - **组织**：前后端双独立项目并列，无父 POM；入口聚合在根 `Makefile` 命令面。版本策略见 `harness/environment.md`
 

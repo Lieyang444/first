@@ -2,7 +2,7 @@
 
 AI 助手只运行下表中的命令。需要新能力时：先在本表登记语义，再实现到 `Makefile`/`scripts/`。命令的实际定义以根目录 `Makefile` 为准，本表解释"何时用、预期什么"。
 
-技术栈（migrate-frontend-to-nextjs 后）：后端 `backend/`（Maven + Spring Boot 4.2），前端 `frontend/`（Next.js 16 App Router，`/api/*` 由 Route Handlers 薄 BFF 转发 8080）。
+技术栈（migrate-frontend-to-nextjs、add-spring-ai 后）：后端 `backend/`（Maven + Spring Boot 4.2 + Spring AI 2.1，模型装配缺省关闭）、前端 `frontend/`（Next.js 16 App Router，`/api/*` 由 Route Handlers 薄 BFF 转发 8080）。
 
 | 命令 | 用途 | 何时运行 | 预期输出 |
 | --- | --- | --- | --- |

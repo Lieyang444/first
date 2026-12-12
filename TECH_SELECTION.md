@@ -68,6 +68,12 @@
 - 约束条件：仓库内维护分层规约文件（Controller/Service/Repository 分层、命名、DTO 与 Entity 分离、异常处理、测试布局），每次 AI 任务必须随提示提供。
 - 理由：A/B 证据显示规约文件把 AI 在 Spring 仓库的一次通过率从 16-73% 提到 92-95%（代价 token +47-61%）——Spring 的 AI 短板是语料问题而非框架问题，可由规约工程弥补。
 
+### B6 AI 层：Spring AI 2.1.x，BOM 管理，缺省关闭装配
+
+- 适用范围：后端全部模型调用与 AI 依赖。
+- 约束条件：只用 `org.springframework.ai:spring-ai-bom` 管理版本（2.1.x 线，官方要求 Boot 4.2.x，与 B1 同线）；provider 仅经 model starter 引入（默认 openai 兼容端点，切换只换坐标）；`spring.ai.model.*` 全部 7 个选择属性（chat/decision/embedding/image/moderation/audio.speech/audio.transcription，除 chat 外均默认装配）缺省 `none`，构建与 CI 不得依赖模型密钥或外网；新增 AI 业务功能须另开 change。
+- 理由：Spring AI 兼容矩阵按 Boot 大版本硬分线（2.1→4.2 / 2.0→4.1 / 1.1→3.5），跨线为字节码级不兼容；Spring 官方抽象与 Boot 同代演进，免自配胶水。经 add-spring-ai 变更 + ADR-0005 引入（2026-12-12）。
+
 ## 3 契约与协作约束
 
 ### C1 OpenAPI 为唯一接口事实源

@@ -19,7 +19,7 @@
 | 子模块 | 路径（根下） | 远端（`.gitmodules` URL） | 职责定位 | 技术栈 |
 | --- | --- | --- | --- | --- |
 | frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Next.js 16.5（App Router）+ React 19 + Vitest 5（npm 项目 `my-first-project-frontend`） |
-| backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Maven，根包 `com.example.app` |
+| backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Spring AI 2.1.0（BOM 管理，openai starter，缺省 `spring.ai.model.chat=none`）+ Maven，根包 `com.example.app` |
 
 主仓库远端为 `https://github.com/Lieyang444/first.git`。
 
@@ -38,7 +38,7 @@
 
 ### backend 子模块
 
-- 目录：`pom.xml`（无父 POM，独立 Maven 项目）、`src/main/java/com/example/app/`（`Application` 入口 + 按 capability 分包，如 `task/`）、`src/main/resources/application.yml`（:8080）、`src/test/java/`（含 HTTP 端到端测试）。
+- 目录：`pom.xml`（无父 POM，独立 Maven 项目；Spring AI 版本经 `spring-ai-bom` 单点管理）、`src/main/java/com/example/app/`（`Application` 入口 + 按 capability 分包，如 `task/`、`ai/`）、`src/main/resources/application.yml`（:8080；模型装配缺省关闭，启用见 TECH_SELECTION B6）、`src/test/java/`（含 HTTP 端到端测试）。
 - 命令（根 Makefile 已用 `mvn -f backend/pom.xml ...` 聚合并保持兼容）：`mvn test` / `mvn spring-boot:run` / `mvn -DskipTests package`。
 - 约定：`target/` 由子模块自带 `.gitignore` 排除，永不入库。
 
