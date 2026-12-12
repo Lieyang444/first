@@ -12,12 +12,12 @@
 - **THEN** Spring Boot 4 应用的全部测试通过，退出码 0
 
 #### Scenario: 前端从零到绿灯
-- **WHEN** 在装有 Node ≥ 20.19 的环境依次运行 `npm install`、`npm test`、`npm run build`（于 frontend/）
-- **THEN** 测试通过且产出 `dist/` 构建物，退出码均为 0
+- **WHEN** 在装有 Node ≥ 20.9 的环境依次运行 `npm install`、`npm test`、`npm run build`（于 frontend/）
+- **THEN** 测试通过且产出 `.next/` 构建物（Next.js 16 / Turbopack），退出码均为 0
 
 #### Scenario: 一键并行开发
 - **WHEN** 运行 `make dev-backend` 与 `make dev-frontend`
-- **THEN** 后端监听 8080、前端 dev server 监听 5173，且前端页面经 `/api` 代理可调用到后端接口
+- **THEN** 后端监听 8080、前端 Next.js dev server 监听 3000，且前端页面经 `/api`（Route Handler 薄 BFF 服务端转发）可调用到后端接口
 
 ### Requirement: 双端版本由各自清单锁定
 后端依赖版本 SHALL 由 `backend/pom.xml`（parent 版本 + Boot BOM）管理，前端依赖版本 SHALL 由 `frontend/package.json` + lockfile 管理；两端互不引用，升级各自独立成 change。

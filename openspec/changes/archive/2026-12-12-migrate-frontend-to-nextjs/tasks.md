@@ -23,7 +23,7 @@
 - [x] 3.2 `next build`：Turbopack 编译成功，路由表 `/`（静态）+ `/api/hello`（动态 ƒ）
 - [x] 3.3 生产服务器实测：后端在 → 200 透传 mock 消息；后端停 → 502 `{"error":"backend unavailable"}`；页面 HTML 含 `<html lang="zh-CN">`、`/_next/` 指纹与三态初始文案
 - [x] 3.4 根 `make test` 双端全绿（后端 62 通过 + 前端 6 通过）；`make verify` exit=0
-- [ ] 3.5 归档（由人决定时机）：delta 合入 `openspec/specs/toolchain|demo-api/spec.md`，本目录移入 `archive/`；ADR-0004 状态置 accepted→随归档确认
+- [x] 3.5 归档（2026-12-12 执行，经用户批准）：两条 MODIFIED 已分别全量合入 `openspec/specs/toolchain/spec.md` 与 `openspec/specs/demo-api/spec.md`，本目录移入 `archive/2026-12-12-migrate-frontend-to-nextjs/`；ADR-0004 维持 accepted（无后续变更推翻）
 
 ## 证据（2026-12-12）
 

@@ -2,7 +2,7 @@
 
 - 状态：accepted
 - 日期：2026-12-12
-- 关联：openspec/changes/migrate-frontend-to-nextjs/（design.md D-1/D-2）；工作区 `research_report_vue_to_nextjs_migration.md`
+- 关联：openspec/changes/archive/2026-12-12-migrate-frontend-to-nextjs/（design.md D-1/D-2）；工作区 `research_report_vue_to_nextjs_migration.md`
 
 ## 背景
 
