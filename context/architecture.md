@@ -4,12 +4,13 @@
 
 ## 系统形态
 
-骨架阶段，无产品代码。当前唯一运行形态是 bash 工具链：
+产品代码位于 `frontend/`、`backend/` 两个子模块；根仓自身仍是 bash 工具链 + 文档状态机：
 
 ```text
 AGENTS.md ──读取──▶ AI 编码工具（外部）
     │
-    ├─▶ Makefile ──调用──▶ scripts/*（doctor.sh 等）
+    ├─▶ Makefile ──调用──▶ scripts/*（doctor.sh、healthcheck.sh）
+    ├─▶ frontend/ 子模块（Next.js SPA，/api 薄 BFF）──HTTP──▶ backend/ 子模块（Spring Boot :8080）
     ├─▶ openspec/（纯文档状态机：changes → specs → archive）
     ├─▶ superpowers/skills/（流程文档，由工具加载或路由表引用）
     └─▶ context/、tasks/（读写文档状态）
@@ -21,11 +22,17 @@ AGENTS.md ──读取──▶ AI 编码工具（外部）
 | --- | --- | --- | --- |
 | doctor | `scripts/doctor.sh` | 骨架完整性体检 | 未成文（骨架自检，不入 capability） |
 | 命令面 | `Makefile` | 所有操作的唯一入口 | `harness/commands.md` |
-| health-check | 未实现 | 一键健康探针 | `openspec/changes/add-health-check/`（在途） |
+| health-check | `scripts/healthcheck.sh` | 一键健康探针（开工前固定闸门） | `openspec/specs/health-check/spec.md` |
+| task 业务 | `backend/` `com.example.app.task` 包 | 任务 CRUD 与领域校验 | `openspec/specs/task/spec.md` |
+| demo-api | backend `HelloController` + frontend 页面/BFF | 前后端链路探活 | `openspec/specs/demo-api/spec.md` |
+| 前端 | `frontend/` 子模块 | Next.js App Router 页面 + 同源薄 BFF | `openspec/specs/toolchain/spec.md` 相关条款 |
 
 ## 数据/控制流约定
 
-（首个真实功能归档后，在此补：入口点、核心数据结构、模块依赖方向、外部依赖清单。）
+- 后端请求链：`TaskController`（HTTP 视图）→ `TaskService`（用例编排）→ `TaskRules`（领域校验，非法抛 `TaskFieldException`）→ `TaskRepository` 端口（骨架期唯一实现为内存版，ADR-0002）。依赖方向单向，端口不依赖上层。
+- 错误响应由 `TaskApiAdvice`（仅 task 包生效）统一转 400/404；demo-api 的 `HelloController` 刻意置于 task 包外，不受 advice 影响。
+- 前端请求链：`page.jsx` → `lib/api.js` → 同源 `/api/*` → Next.js Route Handler 薄 BFF（服务端转发，上游不可达统一 502）→ 后端 :8080。
+- 外部依赖：后端 Spring Boot 4.2（webmvc）+ JDK 21；前端 next 16.5 / react 19 / vitest 5。两端版本各自由 `pom.xml`、`package.json`+lockfile 锁定，互不引用。
 
 ## 更新规则
 

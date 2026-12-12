@@ -4,8 +4,8 @@
 
 ## 骨架自身
 
-- [x] `add-health-check`：已升级为变更并 apply 完成（2026-12-12，11/12 任务绿，待人决定归档；openspec/changes/add-health-check/）
-- [x] `set-up-toolchain`：已升级为在途变更（2026-12-12，openspec/changes/set-up-toolchain/）
+- [x] `add-health-check`：已 apply 并归档（2026-12-12，12/12；规格见 `openspec/specs/health-check/`，归档 `archive/2026-12-12-add-health-check/`）
+- [x] `set-up-toolchain`：已 apply 并归档（2026-12-12，规格见 `openspec/specs/toolchain|demo-api/`，归档 `archive/2026-12-12-set-up-toolchain/`）
 - [ ] `add-ci-pipeline`：远端跑 make verify + doctor；主干保护与 PR 模板（护栏的机器强制层）
 - [ ] `link-skills-to-tools`：按 superpowers/README.md 建立 .agents/skills 软链并按所用工具验证自动触发
 - [ ] `add-agent-instructions-per-tool`：若使用需要专有入口文件的工具（如 .cursor/rules、CLAUDE.md），生成薄壳文件一行指向 AGENTS.md，避免多入口漂移
