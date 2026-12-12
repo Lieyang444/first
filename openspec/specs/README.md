@@ -15,4 +15,4 @@ specs/
 2. 内容必须与代码实际行为一致：规格说谎比没有规格更糟。verify 阶段发现漂移，要么改代码要么开新 change，不允许放任。
 3. capability 划分对齐代码模块边界（见 `../project.md`），一个能力一份规格，避免一个 spec 横跨多模块。
 
-当前规格：`toolchain/`、`demo-api/`（均由 2026-12-12 归档的 set-up-toolchain 合并而来）。
+当前规格：`toolchain/`、`demo-api/`（2026-12-12 归档 set-up-toolchain）、`task/`（2026-12-12 归档 add-task-management）。

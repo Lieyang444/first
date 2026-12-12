@@ -24,3 +24,12 @@
 - 刻意未改（论证见 tasks.md 第 6 节）：不新增稳定错误码（会破坏 404「字段恰好两个」）、不软删/不加审计（与 L166 物理删除的核心意图冲突）、不加请求体大小上限（属新配置决策，留给独立 change）
 - 踩坑：Java 文本块里**单个双引号不需要转义**，写了 `'工作'` 会得到非法 JSON；不可见空白（U+3000/U+00A0）在编辑环节会被吞，测试里一律用 `\u3000`/`\u00A0` 转义书写
 - 未提交内容：本次修订（spec、design、tasks、3 个主类、2 个测试类、本检查点）尚未提交，等人以 5.4 的格式提交或指示代为提交
+
+---
+
+# checkpoint — add-task-management — 2026-12-12 19:55（归档执行，收尾）
+
+- 触发：人批准合并与归档。`feat/add-task-management` 全部提交快进合入 `main`
+- 已执行（5.5）：delta 全量合入 `openspec/specs/task/spec.md`（10 Requirement，仅头部转稳态格式：标题去 (delta)、补 Purpose、ADDED→Requirements）；本目录移入 `openspec/changes/archive/2026-12-12-add-task-management/`；specs/README 当前规格清单、ADR-0002/0003 关联路径同步为归档路径
+- 验证：归档后 `make verify` 退出码 0（后端 62 + 前端 6），`make healthcheck` 0 WARN 0 FAIL
+- 本变更闭环。前端接入（task UI）是下一个 change 的事；数据落盘/用户/分页仍留 Out of Scope

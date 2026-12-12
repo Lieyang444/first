@@ -2,7 +2,7 @@
 
 - 状态：accepted
 - 日期：2026-12-12
-- 关联：openspec/changes/add-task-management/（design.md D-2、D-3）
+- 关联：openspec/changes/archive/2026-12-12-add-task-management/（design.md D-2、D-3）
 
 ## 背景
 

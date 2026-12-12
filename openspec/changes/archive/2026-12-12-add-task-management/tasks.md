@@ -34,7 +34,7 @@
 - [x] 5.2 确认未触碰 `openspec/specs/`（`git status --short` 不应出现该目录）、未新增任何依赖（`git diff backend/pom.xml` 为空）
 - [x] 5.3 写会话检查点 `tasks/sessions/2026-12-12-add-task-management.md`（AGENTS.md 规则 7）
 - [x] 5.4 提交信息遵循 Conventional Commits 并引用 change id，例如 `feat(task): add task data model and api (add-task-management)`
-- [ ] 5.5 归档（由人决定时机）：把 delta 逐条合入 `openspec/specs/task/spec.md`，变更目录移入 `openspec/changes/archive/2026-12-12-add-task-management/`
+- [x] 5.5 归档（2026-12-12 执行，经用户批准）：delta 已合入 `openspec/specs/task/spec.md`（10 条 Requirement 全量），本目录移入 `openspec/changes/archive/2026-12-12-add-task-management/`
 
 ## 6. spec 审查与修订（人审核后追加）
 
