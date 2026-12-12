@@ -2,7 +2,8 @@
 # doctor.sh — 骨架完整性体检（被 make doctor 调用）
 # 检查三大理念的目录约定是否完好；技术栈落地后在此追加工具链检查。
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# DOCTOR_ROOT 仅供测试 fixture 覆盖（change: add-health-check）；缺省仍为仓库根。
+ROOT="${DOCTOR_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 ok=0; bad=0
 
 check() {  # check <描述> <路径>

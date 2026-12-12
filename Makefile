@@ -1,12 +1,12 @@
 # Makefile — Harness 统一命令面
 # AI 助手只应运行本文件注册的 target（见 harness/commands.md）。
-# change: set-up-toolchain 已接线——后端 backend/（Maven/Spring Boot），前端 frontend/（Vite）。
+# change: set-up-toolchain 已接线——后端 backend/（Maven/Spring Boot），前端 frontend/（Next.js 16 App Router + 薄 BFF）。
 # 新增 target 前先问："会被流程用到吗？"并在 harness/commands.md 登记。
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help setup doctor lint format typecheck test test-unit test-integration build dev-backend dev-frontend verify changes
+.PHONY: help setup doctor healthcheck lint format typecheck test test-unit test-integration build dev-backend dev-frontend verify changes
 
 help: ## 列出所有可用命令
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -21,6 +21,9 @@ doctor: ## 环境体检：依赖版本、必需工具、目录结构完整性
 	@echo "[doctor] maven:  $$(mvn -v 2>/dev/null | head -1 || echo 'MISSING (need >=3.9)')"
 	@echo "[doctor] node:   $$(node --version 2>/dev/null || echo 'MISSING (need >=20.19)')"
 	@bash scripts/doctor.sh
+
+healthcheck: ## 一键健康探针：结构 + 命令面 + 在途变更四件套（setup 后、开工前的固定闸门）
+	@bash scripts/healthcheck.sh
 
 lint: ## 静态检查（当前无 linter：见 backlog，接入前恒为直通）
 	@echo "[lint] no linter configured yet (planned as a follow-up change)"
@@ -40,14 +43,14 @@ test-integration: ## 集成测试（后端 HTTP 端到端已含在 mvn test 内�
 
 test: test-unit ## 默认测试 = 双端全量快速套件
 
-build: ## 构建产物：后端 boot jar（skip tests）+ 前端 dist/
+build: ## 构建产物：后端 boot jar（skip tests）+ 前端 .next/（next build）
 	@mvn -B -q -f backend/pom.xml -DskipTests package
 	@cd frontend && npm run build
 
 dev-backend: ## 启动 Spring Boot（http://localhost:8080，Ctrl-C 停止）
 	@mvn -B -f backend/pom.xml spring-boot:run
 
-dev-frontend: ## 启动 Vite dev server（http://localhost:5173，/api 代理到 8080）
+dev-frontend: ## 启动 Next.js dev server（http://localhost:3000，/api 经薄 BFF 转发 8080）
 	@cd frontend && npm run dev
 
 verify: lint typecheck test ## 完整验证：收尾/归档前必须通过（见 harness/feedback-loops.md）

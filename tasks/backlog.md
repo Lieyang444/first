@@ -4,11 +4,16 @@
 
 ## 骨架自身
 
-- [ ] `add-health-check`：提案已就绪 → 送人批准后进 apply（openspec/changes/add-health-check/）
+- [x] `add-health-check`：已升级为变更并 apply 完成（2026-12-12，11/12 任务绿，待人决定归档；openspec/changes/add-health-check/）
 - [x] `set-up-toolchain`：已升级为在途变更（2026-12-12，openspec/changes/set-up-toolchain/）
 - [ ] `add-ci-pipeline`：远端跑 make verify + doctor；主干保护与 PR 模板（护栏的机器强制层）
 - [ ] `link-skills-to-tools`：按 superpowers/README.md 建立 .agents/skills 软链并按所用工具验证自动触发
 - [ ] `add-agent-instructions-per-tool`：若使用需要专有入口文件的工具（如 .cursor/rules、CLAUDE.md），生成薄壳文件一行指向 AGENTS.md，避免多入口漂移
+
+## 目标技术栈对齐（TECH_SELECTION.md 欠账）
+
+- [ ] `frontend-typescript-strict`：前端迁入 TS 严格模式（TECH_SELECTION F1 要求"TypeScript 严格模式"，当前迁移刻意保持纯 JS，见 migrate-frontend-to-nextjs design D-5 与 proposal Out of Scope）
+- [ ] `typed-api-client`：后端接 springdoc-openapi 出契约，CI 用 openapi-typescript 生成客户端替换 `frontend/src/lib/api.js` 手写 fetch（TECH_SELECTION F4/C2；migrate-frontend-to-nextjs Out of Scope 移交项）
 
 ## 想法池（未成形，进不了上表）
 

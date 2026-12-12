@@ -8,7 +8,7 @@
 2. `openspec/project.md`（项目是什么、用什么技术栈、遵循什么规范）
 3. `openspec/changes/`（有没有在途变更？当前做哪一个？）
 4. `harness/commands.md`（可以运行什么命令）
-5. 按需：`context/architecture.md`、`context/conventions.md`、相关 `openspec/specs/<capability>/spec.md`、`superpowers/skills/<name>/SKILL.md`
+5. 按需：`context/architecture.md`、`context/conventions.md`、相关 `openspec/specs/<capability>/spec.md`、`superpowers/skills/<name>/SKILL.md`、`TECH_SELECTION.md`（涉及目标产品技术栈/依赖/部署选型时）
 
 不要一次性读取全部内容；只加载与当前变更相关的规格与技能（上下文卫生优先）。
 
@@ -18,7 +18,7 @@
 
 | 子模块 | 路径（根下） | 远端（`.gitmodules` URL） | 职责定位 | 技术栈 |
 | --- | --- | --- | --- | --- |
-| frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Vue 3.5 + Vite 8 + Vitest 5（npm 项目 `my-first-project-frontend`） |
+| frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Next.js 16.5（App Router）+ React 19 + Vitest 5（npm 项目 `my-first-project-frontend`） |
 | backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Maven，根包 `com.example.app` |
 
 主仓库远端为 `https://github.com/Lieyang444/first.git`。
@@ -32,9 +32,9 @@
 
 ### frontend 子模块
 
-- 目录：`index.html`、`vite.config.js`（dev server 将 `/api` 代理到 `http://localhost:8080`）、`package.json`、`src/`（`main.js` 入口、`App.vue`、`api.js` API 封装、`__tests__/` Vitest 用例）。
-- 命令（在子模块内或由根 Makefile 聚合执行）：`npm install` / `npm test` / `npm run dev`（:5173）/ `npm run build`（产物 `dist/`）。
-- 约定：`node_modules/`、`dist/` 由子模块自带 `.gitignore` 排除，永不入库。
+- 目录：`next.config.mjs`、`package.json`、`jsconfig.json`、`vitest.config.mjs`、`src/`（`app/` App Router：`layout.jsx` 根布局、`page.jsx` 页面、`api/hello/route.js` 薄 BFF 转发到 `http://localhost:8080`；`lib/api.js` API 封装、`__tests__/` Vitest 用例）。
+- 命令（在子模块内或由根 Makefile 聚合执行）：`npm install` / `npm test` / `npm run dev`（:3000）/ `npm run build`（产物 `.next/`）/ `npm run start`（生产服务器）。
+- 约定：`node_modules/`、`.next/` 由子模块自带 `.gitignore` 排除，永不入库。
 
 ### backend 子模块
 
@@ -85,6 +85,7 @@
 | 一个变更做完 | 技能 `verification-before-completion` → `requesting-code-review` → 归档（`openspec/changes/README.md`） |
 | 会话要中断/换人接手 | 写 `tasks/sessions/YYYY-MM-DD-<change-id>.md` 检查点 |
 | 反复踩坑想沉淀 | 用 `writing-skills` 技能新增技能到 `superpowers/skills/` |
+| 查技术选型约束 / 想改技术栈 | 读 `TECH_SELECTION.md`（改约束须走 openspec 变更 + ADR） |
 
 ## 沟通与提交
 
