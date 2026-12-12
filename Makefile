@@ -1,40 +1,54 @@
 # Makefile — Harness 统一命令面
 # AI 助手只应运行本文件注册的 target（见 harness/commands.md）。
-# 技术栈确定后（change: set-up-toolchain），把占位实现替换为真实命令，
-# 并保持 target 名称不变，以免破坏已写好的流程与文档。
+# change: set-up-toolchain 已接线——后端 backend/（Maven/Spring Boot），前端 frontend/（Vite）。
+# 新增 target 前先问："会被流程用到吗？"并在 harness/commands.md 登记。
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help setup doctor lint format typecheck test test-unit test-integration verify changes archive
+.PHONY: help setup doctor lint format typecheck test test-unit test-integration build dev-backend dev-frontend verify changes
 
 help: ## 列出所有可用命令
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-setup: ## 安装依赖、准备本地环境（幂等，可重复执行）
-	@echo "[TODO] 技术栈未定：见 harness/environment.md，落地后替换本 target"
+setup: ## 安装双端依赖（幂等：后端解析 Maven 依赖，前端 npm install）
+	@mvn -B -q -f backend/pom.xml -DskipTests compile
+	@cd frontend && npm install --no-audit --no-fund
 
 doctor: ## 环境体检：依赖版本、必需工具、目录结构完整性
-	@echo "[doctor] git: $$(git --version 2>/dev/null || echo 'MISSING')"
-	@echo "[doctor] node: $$(node --version 2>/dev/null || echo 'not installed (optional)')"
+	@echo "[doctor] git:    $$(git --version 2>/dev/null || echo 'MISSING')"
+	@echo "[doctor] java:   $$(java -version 2>&1 | head -1 || echo 'MISSING (need JDK 21+)')"
+	@echo "[doctor] maven:  $$(mvn -v 2>/dev/null | head -1 || echo 'MISSING (need >=3.9)')"
+	@echo "[doctor] node:   $$(node --version 2>/dev/null || echo 'MISSING (need >=20.19)')"
 	@bash scripts/doctor.sh
 
-lint: ## 静态检查（不修改文件）
-	@echo "[TODO] 接入 linter 后替换"
+lint: ## 静态检查（当前无 linter：见 backlog，接入前恒为直通）
+	@echo "[lint] no linter configured yet (planned as a follow-up change)"
 
-format: ## 自动格式化
-	@echo "[TODO] 接入 formatter 后替换"
+format: ## 自动格式化（当前无 formatter：见 backlog）
+	@echo "[format] no formatter configured yet (planned as a follow-up change)"
 
-typecheck: ## 类型检查
-	@echo "[TODO] 技术栈落地后替换"
+typecheck: ## 类型检查：javac 编译后端（Vitest 在 test 阶段覆盖前端类型面）
+	@mvn -B -q -f backend/pom.xml compile
 
-test-unit: ## 快速反馈回路：单元测试（目标 < 30s）
-	@echo "[TODO] 接入测试框架后替换"
+test-unit: ## 快速反馈回路：后端 mvn test + 前端 vitest（合计目标 < 60s）
+	@mvn -B -f backend/pom.xml test
+	@cd frontend && npm test
 
-test-integration: ## 集成测试
-	@echo "[TODO] 接入测试框架后替换"
+test-integration: ## 集成测试（后端 HTTP 端到端已含在 mvn test 内；跨端联调见 dev-* 目标）
+	@echo "[test-integration] HelloApiHttpTest already ran in test-unit; no separate suite yet"
 
-test: test-unit ## 默认测试 = 单元测试
+test: test-unit ## 默认测试 = 双端全量快速套件
+
+build: ## 构建产物：后端 boot jar（skip tests）+ 前端 dist/
+	@mvn -B -q -f backend/pom.xml -DskipTests package
+	@cd frontend && npm run build
+
+dev-backend: ## 启动 Spring Boot（http://localhost:8080，Ctrl-C 停止）
+	@mvn -B -f backend/pom.xml spring-boot:run
+
+dev-frontend: ## 启动 Vite dev server（http://localhost:5173，/api 代理到 8080）
+	@cd frontend && npm run dev
 
 verify: lint typecheck test ## 完整验证：收尾/归档前必须通过（见 harness/feedback-loops.md）
 

@@ -9,7 +9,7 @@
 | Java 编译目标 | `maven.compiler.release=21`（LTS） | 高于 Boot 4 基线（17），本机 JDK 27 可交叉编译 |
 | Maven | ≥ 3.9（本机 3.10.2） | Boot 4 要求 |
 | Vue / Vite | 3.5.47 / 8.4.2（caret 范围） | npm registry 实测 latest |
-| 前端测试 | Vitest（^4） | Vite 原生集成 |
+| 前端测试 | Vitest ^5（5.1.2） | npm registry 实测 latest；peer 支持 Vite 8 |
 
 ## 关键决策
 

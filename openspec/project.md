@@ -8,10 +8,11 @@ OpenSpec 约定文件：所有 change 与所有 AI 会话共享的项目级上�
 - **定位**：面向 AI coding 的开发项目骨架——以 harness / OpenSpec / Superpowers 三大理念组织的实验与生产起点。
 - **产品功能**：待定。首个真实功能需求到来时，第一个 change 定义它。
 
-## 技术栈（占位）
+## 技术栈（set-up-toolchain 落地，2026-12-12）
 
-- 语言/框架：**未定**。落地时通过 change `set-up-toolchain` 确定，并同步更新本文件、`harness/environment.md` 与 `Makefile`。
-- 选型倾向：优先选择工具链反馈快、CLI 友好、AI 生态成熟的技术。
+- **后端** `backend/`：Java 21（release）+ Spring Boot 4.2.0（`spring-boot-starter-webmvc`）+ Maven 独立项目；根包 `com.example.app`
+- **前端** `frontend/`：Vue 3.5 + Vite 8 + Vitest 5 独立 npm 项目；dev 联调经 Vite proxy（`/api` → :8080）
+- **组织**：前后端双独立项目并列，无父 POM；入口聚合在根 `Makefile` 命令面。版本策略见 `harness/environment.md`
 
 ## 项目组织约定
 

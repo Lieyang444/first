@@ -1,4 +1,6 @@
-# tests/ — 测试
+# tests/ — 测试（已废弃，保留占位）
+
+> **set-up-toolchain 后测试位置**：后端 `backend/src/test/java/`（JUnit 5，随 mvn test），前端 `frontend/src/__tests__/`（Vitest）。本目录不再承载测试；以下约定保留参考。
 
 ```text
 tests/
