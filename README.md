@@ -74,22 +74,22 @@ my-first-project/
 
 ### 第 2 步：走一遍标准流程（以示例变更为例）
 
-`openspec/changes/add-health-check/` 是一个完整可执行的示例提案：
+`openspec/changes/archive/2026-12-12-add-health-check/` 是走完 propose → apply → verify → archive 全流程的完整示例（2026-12-12 归档），四件套可当模板：
 
 ```bash
-# 查看在途变更
+# 查看在途变更（没有时看 archive/ 下的已完成示例）
 ls openspec/changes/
 
 # 审阅提案四件套：proposal / delta spec / design / tasks
-cat openspec/changes/add-health-check/proposal.md
+cat openspec/changes/archive/2026-12-12-add-health-check/proposal.md
 
-# 让 AI 执行："按照 add-health-check 的 tasks.md 实施，遵循 TDD 技能"
+# 让 AI 执行："按照 <change-id> 的 tasks.md 实施，遵循 TDD 技能"
 make test          # 实施过程中的反馈回路
 make verify        # 收尾前的完整验证
 
 # 完成后归档（delta 合入 specs/，目录移入 archive/）
-# 手工：mv openspec/changes/add-health-check openspec/changes/archive/$(date +%F)-add-health-check
-# 或 CLI：openspec archive add-health-check
+# 手工：mv openspec/changes/<change-id> openspec/changes/archive/$(date +%F)-<change-id>
+# 或 CLI：openspec archive <change-id>
 ```
 
 ## 命名约定

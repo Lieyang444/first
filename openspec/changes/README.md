@@ -29,4 +29,4 @@ mkdir -p "openspec/changes/$id/specs/<capability>"
 
 ## 示例
 
-`add-health-check/` 是本骨架自带的完整示例提案（未实施，保持 propose 状态），四件套齐备，可直接拿来练 apply → verify → archive 全流程。
+`archive/2026-12-12-add-health-check/` 是走过完整生命周期的示例（propose → apply → verify → archive），四件套齐备，可直接拿来练 apply → verify → archive 全流程。

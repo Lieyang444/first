@@ -24,7 +24,7 @@
 
 - [x] 4.1 `make healthcheck` 在仓库当前状态跑通（允许 WARN，不允许 FAIL）
 - [x] 4.2 执行 verification-before-completion：对照 delta spec 三个 Scenario 贴证据（见文末）
-- [ ] 4.3 `make verify` 全绿；提交 PR/合并后归档本变更 —— verify 已绿（2026-12-12，exit=0，证据见文末）；PR/合并与归档时机由人决定
+- [x] 4.3 `make verify` 全绿；提交 PR/合并后归档本变更 —— verify 已绿（2026-12-12，exit=0，证据见文末）；已快进合入 `main` 并于 2026-12-12 归档（经用户批准），delta 合入 `openspec/specs/health-check/spec.md`
 
 ## 验证证据（apply @ 2026-12-12，TDD：RED 0/4 → GREEN 4/4）
 
