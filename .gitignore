@@ -1,0 +1,26 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# 本地环境与密钥（永不入库）
+.env
+.env.local
+*.local
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
+
+# 工具缓存
+.cache/
+.tmp/
+.pytest_cache/
+.mypy_cache/
+__pycache__/
+
+# git worktree 工作区（superpowers: using-git-worktrees 约定）
+.worktrees/

@@ -1,0 +1,18 @@
+# openspec/specs/ — 当前真相
+
+存放**已实现能力**的稳态规格：每个 capability 一个目录，内含固定文件名 `spec.md`。格式规范见 `../AGENTS.md`。
+
+```text
+specs/
+├── README.md            # 本文件
+└── <capability>/        # 名词 kebab-case，如 health-check/
+    └── spec.md
+```
+
+## 铁律
+
+1. 本目录**只能由归档动作写入/修改**——任何 change 的 delta 在归档时合并进来。人和 AI 都不在这里直接起草新规格（那是 `changes/` 的工作）。
+2. 内容必须与代码实际行为一致：规格说谎比没有规格更糟。verify 阶段发现漂移，要么改代码要么开新 change，不允许放任。
+3. capability 划分对齐代码模块边界（见 `../project.md`），一个能力一份规格，避免一个 spec 横跨多模块。
+
+当前为空：项目尚无已实现能力。第一个 change 归档后，这里会出现第一份规格。

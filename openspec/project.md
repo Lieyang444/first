@@ -1,0 +1,38 @@
+# project.md — 项目约定
+
+OpenSpec 约定文件：所有 change 与所有 AI 会话共享的项目级上下文。保持简短（一页原则），细节放 `context/`。
+
+## 项目概述
+
+- **名称**：my-first-project
+- **定位**：面向 AI coding 的开发项目骨架——以 harness / OpenSpec / Superpowers 三大理念组织的实验与生产起点。
+- **产品功能**：待定。首个真实功能需求到来时，第一个 change 定义它。
+
+## 技术栈（占位）
+
+- 语言/框架：**未定**。落地时通过 change `set-up-toolchain` 确定，并同步更新本文件、`harness/environment.md` 与 `Makefile`。
+- 选型倾向：优先选择工具链反馈快、CLI 友好、AI 生态成熟的技术。
+
+## 项目组织约定
+
+- 产品代码 `src/`，测试 `tests/`（unit 与 integration 分目录），工具脚本 `scripts/`。
+- 目录与文件命名：英文 kebab-case；文档正文中文；代码与标识符英文。
+- 一能力一 capability：`openspec/specs/<capability>/` 与代码模块尽量一一对应，命名一致。
+
+## 开发规范（摘要，详见 context/conventions.md）
+
+- 提交：Conventional Commits，subject 引用 change id。
+- 分支：主干保持绿灯；实施在 feature 分支或 worktree。
+- 测试：TDD 强制；测试与被测代码同 change 提交。
+- 依赖：新增第三方依赖必须在 proposal 中给出理由与备选比较。
+
+## 领域词汇表
+
+| 术语 | 定义 |
+| --- | --- |
+| change | 一次可交付意图的完整提案与实施记录 |
+| capability | 一块对外可观察的能力，规格的组织单位 |
+| delta spec | 变更对某 capability 的增删改描述 |
+| 归档 | delta 合入 specs/ 并使变更进入 archive/ 的动作 |
+
+（随领域成型持续补充。）
