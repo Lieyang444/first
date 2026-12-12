@@ -30,4 +30,4 @@
 - [x] 4.2 前端：install/test/build 三连绿——`vitest run` 输出 `Test Files 1 passed / Tests 3 passed (3)`
 - [x] 4.3 `make dev-backend` + `curl :8080/api/hello` → 200 application/json `{"message":"Hello from Spring Boot 4.2 backend"}`（Scenario: 请求成功）
 - [x] 4.4 双端同起时 `curl :5173/api/hello` 经代理 → 200 同 body（Scenario: 代理贯通）；仅前端起时 `:5173/api/hello` → 502（Scenario: 降级，页面展示错误态文案）
-- [ ] 4.5 verification-before-completion 逐 Scenario 对账（已完成，6/6 Scenario 有证据）→ 交用户评审 → 归档（待用户批准）
+- [x] 4.5 verification-before-completion 逐 Scenario 对账（6/6 Scenario 有证据）→ 用户评审批准归档 → 归档完成（delta 合并入 specs/，目录移入 archive/2026-12-12-set-up-toolchain）
