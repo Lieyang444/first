@@ -18,7 +18,7 @@
 
 | 子模块 | 路径（根下） | 远端（`.gitmodules` URL） | 职责定位 | 技术栈 |
 | --- | --- | --- | --- | --- |
-| frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Next.js 16.5（App Router）+ React 19 + Vitest 5（npm 项目 `my-first-project-frontend`） |
+| frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Next.js 16.5（App Router）+ React 19 + Vitest 5 + Tailwind CSS 4.3 + shadcn/ui（Radix base）（npm 项目 `my-first-project-frontend`） |
 | backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Spring AI 2.1.0（BOM 管理，openai starter，缺省 `spring.ai.model.chat=none`）+ Maven，根包 `com.example.app` |
 
 主仓库远端为 `https://github.com/Lieyang444/first.git`。
@@ -32,7 +32,7 @@
 
 ### frontend 子模块
 
-- 目录：`next.config.mjs`、`package.json`、`jsconfig.json`、`vitest.config.mjs`、`src/`（`app/` App Router：`layout.jsx` 根布局、`page.jsx` 页面、`api/hello/route.js` 薄 BFF 转发到 `http://localhost:8080`；`lib/api.js` API 封装、`__tests__/` Vitest 用例）。
+- 目录：`next.config.mjs`、`package.json`、`tsconfig.json`（strict + allowJs）、`postcss.config.mjs`、`components.json`（shadcn，style=radix-nova）、`vitest.config.mjs`、`src/`（`app/` App Router：`layout.jsx` 根布局、`page.jsx` 页面、`globals.css` Tailwind v4 入口 + shadcn 语义 token、`api/hello/route.js` 薄 BFF 转发到 `http://localhost:8080`；`lib/api.js` API 封装、`lib/utils.ts` cn、`components/ui/` shadcn 组件（Radix base，本地源码）、`__tests__/` Vitest 用例）。
 - 命令（在子模块内或由根 Makefile 聚合执行）：`npm install` / `npm test` / `npm run dev`（:3000）/ `npm run build`（产物 `.next/`）/ `npm run start`（生产服务器）。
 - 约定：`node_modules/`、`.next/` 由子模块自带 `.gitignore` 排除，永不入库。
 

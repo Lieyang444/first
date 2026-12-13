@@ -12,7 +12,7 @@
 
 ## 目标技术栈对齐（TECH_SELECTION.md 欠账）
 
-- [ ] `frontend-typescript-strict`：前端迁入 TS 严格模式（TECH_SELECTION F1 要求"TypeScript 严格模式"，当前迁移刻意保持纯 JS，见 migrate-frontend-to-nextjs design D-5 与 proposal Out of Scope）
+- [ ] `frontend-typescript-strict`：把存量 `.js/.jsx` 逐个迁入 `.ts/.tsx`（TECH_SELECTION F1 要求"TypeScript 严格模式"；strict + allowJs + checkJs:false 的 tsconfig 底座已由 frontend-styling-stack 落地，2026-12-13，ADR-0006，剩余为存量文件迁移；见 migrate-frontend-to-nextjs design D-5）
 - [ ] `typed-api-client`：后端接 springdoc-openapi 出契约，CI 用 openapi-typescript 生成客户端替换 `frontend/src/lib/api.js` 手写 fetch（TECH_SELECTION F4/C2；migrate-frontend-to-nextjs Out of Scope 移交项）
 
 ## 想法池（未成形，进不了上表）

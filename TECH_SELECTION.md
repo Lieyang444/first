@@ -36,6 +36,12 @@
 - 约束条件：只允许调用 CI 生成的类型化客户端；禁止手写接口类型或裸 fetch 拼 URL。
 - 理由：前后端分离后类型系统不跨语言，契约生成是唯一防漂移手段（Java 静态类型恰能在编译期拦 AI 的字段对齐错误，此优势经 C1/C2 传导给前端）。
 
+### F5 样式栈：Tailwind CSS v4 + shadcn/ui（Radix base）
+
+- 适用范围：前端全部页面样式与公共 UI 组件。
+- 约束条件：样式仅用 Tailwind CSS ≥ 4.3（CSS-first：`@import "tailwindcss"` + `@tailwindcss/postcss`，无 tailwind.config.js）；公共组件经 shadcn CLI（v4.x）**Radix base**（组合 API `asChild`）生成至 `src/components/ui/` 并按本地源码维护，更新走 CLI `add --diff`，禁止手工复制外部源码；主题用 shadcn 语义 token（globals.css `:root/.dark` CSS 变量 + `@theme inline`），业务代码禁止硬编码色值；禁止混入其他样式方案（运行时 CSS-in-JS、MUI/AntD 等自带样式组件库）。
+- 理由：homepage 6 单元规格均以该栈为技术前提（`asChild` 包 `next/link`、语义 token `primary`/`secondary`、Tailwind 渐变类名）；shadcn 复制源码入仓，无运行时、无版本锁定，token 全本地可改；AI 语料最厚，与 F1/F3 的"文档纠偏闭环"契合；CLI 默认 base 自 2026-07 起是 Base UI（`render={}` API），与规格 `asChild` 语义冲突，故钉 Radix。经 frontend-styling-stack 变更 + ADR-0006 引入（2026-12-13）。
+
 ## 2 后端约束
 
 ### B1 框架：Spring Boot 4.2.x
