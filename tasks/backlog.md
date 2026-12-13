@@ -17,7 +17,7 @@
 
 ## 前端工程（add-homepage-hero 移交项）
 
-- [ ] `add-frontend-e2e-toolchain`：浏览器级验收工具链（Playwright 375/768/1366 截图对比/禁 JS/锚点/prefetch/触达区域、axe、Lighthouse LCP/CLS 报告、Storybook 演示页）+ Makefile target 与 CI 接线；判据见 `openspec/homepage/homepage-hero.md` §4 未覆盖项（design D-3 分层）；hero 交付后启动，服务对象就位后选型（由 add-homepage-hero 显式移交，勿重复登记）
+- [ ] `add-frontend-e2e-toolchain`：浏览器级验收工具链（Playwright 375/768/1366 截图对比/禁 JS/锚点/prefetch/触达区域、axe、Lighthouse LCP/CLS 报告、Storybook 演示页）+ Makefile target 与 CI 接线；判据见 `openspec/homepage/homepage-hero.md` §4 未覆盖项（design D-3 分层）；hero 交付后启动，服务对象就位后选型（由 add-homepage-hero 显式移交，勿重复登记）。ai-entry 追加判据（由 add-homepage-ai-entry 移交，勿重复登记）：375 单列 6 卡全可触达/768 两列/1366 三列截图无溢出、axe 0 violation、`#ai-scenes` 区块零网络请求、`FEATURES.AI_CHAT=false` 双构建产物中区块与 Hero 主 CTA 同时消失（flag 双构建矩阵，vitest 层仅覆盖渲染一致性）、hydration 无 mismatch 告警
 
 ## 想法池（未成形，进不了上表）
 
