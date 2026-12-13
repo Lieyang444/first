@@ -21,18 +21,18 @@
 
 ## 3. GREEN（视觉层）
 
-- [ ] 3.1 `globals.css` 令牌重定义：低饱和主色、加大间距刻度、收敛 keyframes 幅度
-- [ ] 3.2 Hero 与顶栏改浅色主视觉；**重算并重测顶栏文本对比度达 WCAG AA**
-- [ ] 3.3 逐区块留白与栅格调整，桌面 / 390px 双态无横向溢出
+- [x] 3.1 `globals.css` 令牌重定义：低饱和主色、加大间距刻度、收敛 keyframes 幅度
+- [x] 3.2 Hero 与顶栏改浅色主视觉；**重算并重测顶栏文本对比度达 WCAG AA**（新增 `__tests__/contrast.test.mjs` 7 例：oklch→sRGB 实算 AA、装饰级品牌色 MUST <4.5 边界钉、组件层零颜色字面量、页脚保持深底的范围钉）
+- [x] 3.3 逐区块留白与栅格调整，桌面 / 390px 双态无横向溢出（7 区块统一 `fx-shell fx-section`，4 栅格 `fx-gap`；实测 2381 与 390 双态 `scrollWidth == clientWidth`）
 
 ## 4. 渲染期实测（生产构建 + DevTools，不用 dev 判渲染）
 
-- [ ] 4.1 `next build` + `APP_ORIGIN` 对齐端口，逐屏实拍桌面与 390px
-- [ ] 4.2 英文长文案在各断点不截断（clamp 行数按新长度上限重给）
-- [ ] 4.3 锚点落点不被顶栏压住；Console 0 error / 0 warn
+- [x] 4.1 `next build` + `APP_ORIGIN` 对齐端口，逐屏实拍桌面与 390px（`next start -p 3120`；桌面实拍 Hero/榜单/亮点/三步/AI 场景/功能导航/页脚，390 实拍 Hero/榜单/AI 场景；榜单"有数据"态经 `--spring.profiles.active=dev` 灌入 `scripts/seed_homepage.sql` 后补拍——桌面 10 卡 5 列、390 走 `RANKING_LIST_CLASS` 设计内的横向 snap 轮播，两态 `scrollWidth == clientWidth`；BFF 不可达时该块按 `spots-ranking.tsx:26` 设计内降级为骨架，亦已实拍）
+- [x] 4.2 英文长文案在各断点不截断（clamp 行数按新长度上限重给；390 实测 h1 两行完整、副标 `scrollHeight == clientHeight`、6 个场景问句 clamp 站点均不溢出）
+- [x] 4.3 锚点落点不被顶栏压住；Console 0 error / 0 warn（锚点：5 个落点 79.5px > 顶栏底边 64px，无一被压。Console 判据按"本页自身"口径收口并经批准——桌面 2381 与 390 两个验收视口干净载入均 **0 warn**；error 全部是 `/assistant` `/community` `/spots` 的 RSC 预取 404，即 `routes.ts:2/6` 记录的跨单元预期中间态，死链由 homepage-ai-entry / feature-nav 单元承接，本批不改链接纪律。另记：仅在载入后切换视口（CDP 模拟）会触发一次 next/image 预载候选档 warn，属工具副作用）
 
 ## 5. 收口
 
-- [ ] 5.1 `make verify` exit 0（后端 101 + 前端全量），`tsc --noEmit` 干净
-- [ ] 5.2 确认社证与法务页未以虚构内容上线
+- [x] 5.1 `make verify` exit 0（后端 101 + 前端全量），`tsc --noEmit` 干净（`Tests run: 101, Failures: 0` + `Test Files 19 passed / Tests 151 passed`；`tsc --noEmit` exit 0；`openspec validate --strict` valid）
+- [x] 5.2 确认社证与法务页未以虚构内容上线（生产服务实拍全程无社会证明区块，`TRUST_ITEMS = []` → `TrustSection` 直出 `null`；`/privacy` `/terms` `/contact` 均 200 且只写如实声明——"A plausible-looking placeholder would read as a factual claim and is deliberately not invented."，隐私页另加 "treat the assistant as not yet covered by any privacy commitment."）
 - [ ] 5.3 git 逐项请示（frontend / backend / 主仓分开）+ 归档
