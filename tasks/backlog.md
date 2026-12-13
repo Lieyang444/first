@@ -15,6 +15,10 @@
 - [ ] `frontend-typescript-strict`：把存量 `.js/.jsx` 逐个迁入 `.ts/.tsx`（TECH_SELECTION F1 要求"TypeScript 严格模式"；strict + allowJs + checkJs:false 的 tsconfig 底座已由 frontend-styling-stack 落地，2026-12-13，ADR-0006，剩余为存量文件迁移；见 migrate-frontend-to-nextjs design D-5）
 - [ ] `typed-api-client`：后端接 springdoc-openapi 出契约，CI 用 openapi-typescript 生成客户端替换 `frontend/src/lib/api.js` 手写 fetch（TECH_SELECTION F4/C2；migrate-frontend-to-nextjs Out of Scope 移交项）
 
+## 前端工程（add-homepage-hero 移交项）
+
+- [ ] `add-frontend-e2e-toolchain`：浏览器级验收工具链（Playwright 375/768/1366 截图对比/禁 JS/锚点/prefetch/触达区域、axe、Lighthouse LCP/CLS 报告、Storybook 演示页）+ Makefile target 与 CI 接线；判据见 `openspec/homepage/homepage-hero.md` §4 未覆盖项（design D-3 分层）；hero 交付后启动，服务对象就位后选型（由 add-homepage-hero 显式移交，勿重复登记）
+
 ## 想法池（未成形，进不了上表）
 
 - 为 openspec 归档动作写一键脚本（archive-change.sh：合并 delta + 移目录 + 更新 architecture.md 提醒）
