@@ -35,4 +35,4 @@
 
 - [x] 5.1 `make verify` exit 0（后端 101 + 前端全量），`tsc --noEmit` 干净（`Tests run: 101, Failures: 0` + `Test Files 19 passed / Tests 151 passed`；`tsc --noEmit` exit 0；`openspec validate --strict` valid）
 - [x] 5.2 确认社证与法务页未以虚构内容上线（生产服务实拍全程无社会证明区块，`TRUST_ITEMS = []` → `TrustSection` 直出 `null`；`/privacy` `/terms` `/contact` 均 200 且只写如实声明——"A plausible-looking placeholder would read as a factual claim and is deliberately not invented."，隐私页另加 "treat the assistant as not yet covered by any privacy commitment."）
-- [ ] 5.3 git 逐项请示（frontend / backend / 主仓分开）+ 归档
+- [x] 5.3 git 逐项请示（frontend / backend / 主仓分开）+ 归档（三次请示逐条获批后执行：frontend `6be0f04` → `origin/feature/homepage-feature-nav`；主仓 `f1fcec6`（tasks 勾选 + 子模块指针）与 `64e91a8`（归档合并）→ `origin/main`；backend 工作区零改动，无可提交项故无需请示；本行系归档提交时漏勾，由后续更正提交补记）
