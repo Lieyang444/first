@@ -1,33 +1,68 @@
 -- add-homepage-data-aggregation（tasks 2.1）：榜单手工验证种子。
+-- add-homepage-top-spots（tasks 3.3）扩展为首页榜单的填充态端到端证据：10 景点 + 2 条编辑位。
 -- 目标表为 V1 迁移的占位域表（D-7），未来内容域单元接管建表后此脚本随之演化为该单元资产。
--- 用法（本地 H2 Web Console 或 MySQL）：整段执行；幂等 = 先删同键再插。
--- 日期用 CURDATE()/DATE_SUB 相对量，任何日子执行都能立刻看到「7 日窗口内」的榜单。
+--
+-- 幂等性口径（此前表述不实，现已按实际行为改准）：整段可重复执行的前提是
+-- 每张表都先按本脚本占用的固定主键区间 DELETE 再 INSERT。spot/guide/posts 此前
+-- 用固定主键 INSERT 却无前置 DELETE，在**持久化库**上重放会撞主键（仅内存库因每次重建而侥幸通过）；
+-- 现三段均已补前置 DELETE。主键一律取 9xxx/8xxx/7xxx/99xxx 保留区间，避开真实业务 id。
+-- 日期用 CURRENT_DATE 的相对量，任何日子执行都能立刻看到「7 日窗口内」的榜单。
+-- 相对量一律写成 H2 原生 DATEADD('DAY', ±n, CURRENT_DATE)：本脚本由 application-dev.yml 的
+-- spring.sql.init.data-locations 加载，执行引擎是 H2（MODE=MySQL）。实测 H2 2.5.252 **没有**
+-- DATE_SUB/DATE_ADD 函数（MODE=MySQL 也不补），而 `CURRENT_DATE - 1` 这类整数运算在 MySQL
+-- 侧跨月会得到 20260100 这种非法值，故两种"看起来通用"的写法都不可用。
+-- 若将来要在真 MySQL 上灌这份数据，把 DATEADD 换回 DATE_SUB/DATE_ADD 即可，其余无需改动。
 
--- 景点与攻略（spot 1 挂两个 guide，验证多攻略求和口径）
+-- 景点（10 个，覆盖"零浏览实体也出榜"的 9010；9001 挂两个 guide 验证多攻略求和口径）
+DELETE FROM spot WHERE id BETWEEN 9001 AND 9010;
 INSERT INTO spot (id, title, cover_url, published_at) VALUES
   (9001, '西湖', 'https://images.example.com/spot-9001.jpg', CURRENT_TIMESTAMP),
   (9002, '灵隐寺', 'https://images.example.com/spot-9002.jpg', CURRENT_TIMESTAMP),
-  (9003, '断桥', 'https://images.example.com/spot-9003.jpg', CURRENT_TIMESTAMP);
+  (9003, '断桥', 'https://images.example.com/spot-9003.jpg', CURRENT_TIMESTAMP),
+  (9004, '雷峰塔', 'https://images.example.com/spot-9004.jpg', CURRENT_TIMESTAMP),
+  (9005, '西溪湿地', 'https://images.example.com/spot-9005.jpg', CURRENT_TIMESTAMP),
+  (9006, '河坊街', 'https://images.example.com/spot-9006.jpg', CURRENT_TIMESTAMP),
+  (9007, '宋城', 'https://images.example.com/spot-9007.jpg', CURRENT_TIMESTAMP),
+  (9008, '九溪烟树', NULL, CURRENT_TIMESTAMP),
+  (9009, '龙井村', 'https://images.example.com/spot-9009.jpg', CURRENT_TIMESTAMP),
+  (9010, '云栖竹径', NULL, CURRENT_TIMESTAMP);
+
+-- 攻略（9001 → 2 篇；9010 故意无攻略，同时验证零攻略 + 零浏览）
+DELETE FROM guide WHERE id BETWEEN 8001 AND 8010;
 INSERT INTO guide (id, spot_id, published_at) VALUES
   (8001, 9001, CURRENT_TIMESTAMP), (8002, 9001, CURRENT_TIMESTAMP),
-  (8003, 9002, CURRENT_TIMESTAMP), (8004, 9003, CURRENT_TIMESTAMP);
+  (8003, 9002, CURRENT_TIMESTAMP), (8004, 9003, CURRENT_TIMESTAMP),
+  (8005, 9004, CURRENT_TIMESTAMP), (8006, 9005, CURRENT_TIMESTAMP),
+  (8007, 9006, CURRENT_TIMESTAMP), (8008, 9007, CURRENT_TIMESTAMP),
+  (8009, 9008, CURRENT_TIMESTAMP), (8010, 9009, CURRENT_TIMESTAMP);
 
 -- 日统计（覆盖 T-1..T-3；T 日留空以显式验证「T 日不纳入」）
-DELETE FROM page_view_stats WHERE entity_type = 'guide' AND entity_id BETWEEN 8001 AND 8004;
+-- 各景点 7 日合计严格递减：1500/1300/1100/900/700/520/380/240/120/0
+-- 注意：编辑位插入后整体 rank 不再单调于 views_7d，故只可断言"auto 子集"内部倒序。
+DELETE FROM page_view_stats WHERE entity_type = 'guide' AND entity_id BETWEEN 8001 AND 8010;
 INSERT INTO page_view_stats (entity_type, entity_id, stat_date, views) VALUES
-  ('guide', 8001, DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY), 420),
-  ('guide', 8002, DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY), 180),
-  ('guide', 8001, DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY), 300),
-  ('guide', 8003, DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY), 500),
-  ('guide', 8004, DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY), 260);
+  ('guide', 8001, DATEADD('DAY', -1, CURRENT_DATE), 1000),
+  ('guide', 8001, DATEADD('DAY', -2, CURRENT_DATE), 300),
+  ('guide', 8002, DATEADD('DAY', -1, CURRENT_DATE), 200),
+  ('guide', 8003, DATEADD('DAY', -1, CURRENT_DATE), 1300),
+  ('guide', 8004, DATEADD('DAY', -1, CURRENT_DATE), 1100),
+  ('guide', 8005, DATEADD('DAY', -1, CURRENT_DATE), 900),
+  ('guide', 8006, DATEADD('DAY', -1, CURRENT_DATE), 700),
+  ('guide', 8007, DATEADD('DAY', -2, CURRENT_DATE), 520),
+  ('guide', 8008, DATEADD('DAY', -3, CURRENT_DATE), 380),
+  ('guide', 8009, DATEADD('DAY', -1, CURRENT_DATE), 240),
+  ('guide', 8010, DATEADD('DAY', -2, CURRENT_DATE), 120);
 
 -- 帖子热榜源
+DELETE FROM posts WHERE id BETWEEN 7001 AND 7003;
 INSERT INTO posts (id, title, reply_count, published_at) VALUES
   (7001, '国庆西湖人流实况分享', 128, CURRENT_TIMESTAMP),
   (7002, '灵隐寺祈福路线求推荐', 96, CURRENT_TIMESTAMP),
   (7003, '断桥到底值不值得去？', 45, CURRENT_TIMESTAMP);
 
--- editorial 钉位：把「断桥」钉到 top-spots 第 1 位（管理 API 的手工等价形态）
-DELETE FROM recommend_slots WHERE id = 99001;
+-- editorial 钉位（2 条，管理 API 的手工等价形态）：把「断桥」钉到第 3 位、「龙井村」钉到第 7 位。
+-- 取 3/7 而非 1/2，是为了让端到端断言能同时看到"编辑位打断自然序"这一效果。
+DELETE FROM recommend_slots WHERE id IN (99001, 99002);
 INSERT INTO recommend_slots (id, page, slot_key, item_type, item_id, position, start_at, end_at, enabled) VALUES
-  (99001, 'home', 'home_top_spots', 'spot', 9003, 1, CURRENT_TIMESTAMP, DATE_ADD(CURRENT_DATE, INTERVAL 30 DAY), TRUE);
+  (99001, 'home', 'home_top_spots', 'spot', 9003, 3, CURRENT_TIMESTAMP, DATEADD('DAY', 30, CURRENT_TIMESTAMP), TRUE),
+  (99002, 'home', 'home_top_spots', 'spot', 9009, 7, CURRENT_TIMESTAMP, DATEADD('DAY', 30, CURRENT_TIMESTAMP), TRUE);
