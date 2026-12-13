@@ -29,4 +29,12 @@
 
 - [x] 4.1 主仓 `make verify` exit 0（后端零回归）+ `make healthcheck` 无新增 WARN/FAIL。
 - [x] 4.2 `npx openspec validate add-homepage-ai-entry --strict` 通过。
-- [ ] 4.3 检查点落 `tasks/sessions/`；AskUserQuestion 请示 git 提交/推送与归档时机（逐项，勿代决）。
+- [x] 4.3 检查点落 `tasks/sessions/`；AskUserQuestion 请示 git 提交/推送与归档时机（逐项，勿代决）。
+
+## 验证证据（apply 收口 + 归档）
+
+- RED：4 测试文件因 `@/content/ai-scenes`/`@/components/home/ai-scene-cards`/`@/lib/features` 缺模块失败（3 用例失败 + 3 文件收集失败）
+- GREEN：`npm test` 48/48（新增 23：ai-scenes 11 + ai-scene-cards 6 + flag-consistency 3 + hero 互锁 2 + build 冒烟 1）、`npx tsc --noEmit` exit 0
+- 主仓：`make verify` exit 0（后端零回归）、`make healthcheck` 0 WARN 0 FAIL、`npx openspec validate --all` 8 passed 0 failed、`validate add-homepage-ai-entry --strict` 通过（`spec/task` 长度 WARNING 为既有项非本变更）
+- git（逐项批准）：frontend `feature/homepage-ai-entry` 新分支 `84aae72`（14 files +500/−10）已推 origin；主仓 `66b12c9` 已推 origin/main（gitlink c2d5aab→84aae72）
+- 归档：delta 4 条 ADDED 合入 `openspec/specs/homepage-ai-entry/spec.md`（补 Purpose）；specs/README 清单追加；architecture.md 组件行 + 首页链路 bullet 同步；本目录移入 `archive/2026-12-13-add-homepage-ai-entry/`

@@ -12,3 +12,14 @@
 - 浏览器层债务：已追加进 backlog `add-frontend-e2e-toolchain`（三档布局截图、axe 0 violation、区块零网络请求、flag 双构建产物矩阵、hydration 无告警）
 - 下一步：4.3 git 逐项请示——(a) frontend 子仓提交（分支去留一并请示：续用 feature/homepage-hero 或新起 feature/homepage-ai-entry）与推送；(b) 主仓提交推送：change 四件套 + backlog 追加 + 本检查点 + 子模块指针 bump。归档（4 条 ADDED 落 `specs/homepage-ai-entry/` + architecture.md 同步）时机由人决定
 - 未提交内容：frontend 子仓（新 4 源文件 + 改 4 源文件 + 新 3 测试 + 改 2 测试）；主仓（openspec/changes/add-homepage-ai-entry/ 四件套、tasks/backlog.md 追加、tasks/sessions 本文件、frontend gitlink 指针待提交后 bump）
+
+---
+
+# checkpoint — add-homepage-ai-entry — 2026-12-13 14:25（子仓推送与归档落库）
+
+- 触发：人三项批准——子仓新分支 `feature/homepage-ai-entry` 提交推送 / 主仓提交推送 main / git 完成后一并归档
+- 子仓已推送：frontend `84aae72`（feat: add AI scene cards…，14 files +500/−10，7 新文件）→ origin/feature/homepage-ai-entry（新分支，自 c2d5aab 即 hero 分支 HEAD 起出）；`git ls-remote` 确认远端=本地 HEAD、status 干净后才动归档。遗留：`feature/homepage-hero` 与 `feature/homepage-ai-entry` 均未合子仓 main、远端 `feature/frontend-styling-stack` 未删——均待另行指示，勿动
+- 主仓 apply 提交已推送：`66b12c9`（四件套 + backlog 追加 + 检查点 + gitlink c2d5aab→84aae72）→ origin/main
+- 归档已执行：delta 4 条 ADDED 全量合入 `openspec/specs/homepage-ai-entry/spec.md`（稳态格式：去 (delta)、补 Purpose、ADDED→Requirements）；specs/README 清单追加 homepage-ai-entry；architecture.md 组件清单 +homepage-ai-entry 行 + 首页首屏 bullet 重写（双区块 + ai-scenes/features 来源 + AI_QUERY_PARAM + 会话页本体归 AI 域措辞）；proposal 状态转 archived、tasks 4.3 勾选 + 验证证据节；change 目录移入 `openspec/changes/archive/2026-12-13-add-homepage-ai-entry/`
+- 归档后验证：`npx openspec validate --all` 全 passed 0 failed、`make healthcheck` 0 WARN 0 FAIL 且在途变更=0
+- 遗留提示：① 6 场景中文文案与 `AI_SCENES`/`AI_CTA.presetQuestion` 为 A4 暂定稿，1.3 定稿单点替换 `ai-scenes.ts`；② 浏览器级验收判据已在 backlog `add-frontend-e2e-toolchain`（本单元追加节）；③ Hero CTA 是否携 `?q=` 首问属产品决策（D-1），需要时开小变更做 hero 规格 MODIFIED；④ `?q=` 会话侧消费实现属 AI 助手域边界
