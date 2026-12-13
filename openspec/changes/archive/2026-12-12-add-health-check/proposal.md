@@ -1,6 +1,6 @@
 # add-health-check
 
-状态：propose（示例提案，未实施，待人批准后走 apply 流程）
+状态：archived（2026-12-12 apply 并归档，主仓 `0b3d878`；health-check delta 已成为 `openspec/specs/health-check/spec.md`，`make healthcheck` 0 WARN 0 FAIL）。原提案自述"示例提案，未实施"已失效——本变更是首个走完 propose → apply → verify → archive 全流程的实例，`changes/README.md` 现把它标为**只读**示例，禁止对其执行 apply。
 
 ## Why
 

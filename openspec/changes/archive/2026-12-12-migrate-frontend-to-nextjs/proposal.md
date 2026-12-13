@@ -1,6 +1,6 @@
 # migrate-frontend-to-nextjs
 
-状态：implemented（补记：实施先于本 change 文档。2026-12-12 用户显式指令"A 薄 BFF + 一次性切换"即为提案批准；本文件为 TECH_SELECTION.md 第 0 节"改造本仓库须另走 openspec 变更并记 ADR"与 E3 形式要件的补记，实现与验证证据见 tasks.md）
+状态：archived（2026-12-12 归档，主仓 `c60ebc3`；两条 MODIFIED 已合入 `openspec/specs/toolchain` 与 `openspec/specs/demo-api`，ADR-0004 保持 accepted）。补记原文：实施先于本 change 文档，2026-12-12 用户显式指令"A 薄 BFF + 一次性切换"即为提案批准；本文件为 TECH_SELECTION.md 第 0 节"改造本仓库须另走 openspec 变更并记 ADR"与 E3 形式要件的补记，实现与验证证据见 tasks.md。
 
 ## Why
 

@@ -1,6 +1,6 @@
 # set-up-toolchain
 
-状态：propose（2026-12-12 已与用户确认三项选型：前端 Vue 3 + Vite；前后端双独立项目并列；在本项目内落地）
+状态：archived（2026-12-12 apply 并归档，主仓 `da5a7c1`；toolchain + demo-api 两条 delta 已合入 `openspec/specs/`）。原提案记录：2026-12-12 已与用户确认三项选型——前端 Vue 3 + Vite、前后端双独立项目并列、在本项目内落地（前端选型后被 `2026-12-12-migrate-frontend-to-nextjs` 取代）。
 
 ## Why
 

@@ -1,6 +1,6 @@
 # add-task-management
 
-状态：propose（待人批准后进入 apply）
+状态：archived（2026-12-12 apply 并归档，主仓 `185ff73`；task delta 已合入 `openspec/specs/task/spec.md`（10 条 requirements），`make verify` 49→62 全绿）。原提案记录：propose 阶段经人批准后进入 apply。
 
 ## Why
 
