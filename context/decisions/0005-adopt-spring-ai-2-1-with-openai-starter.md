@@ -2,7 +2,7 @@
 
 - 状态：accepted
 - 日期：2026-12-12
-- 关联：openspec/changes/add-spring-ai/（design.md D-1~D-3）；TECH_SELECTION.md B6（经本决策新增）
+- 关联：openspec/changes/archive/2026-12-13-add-spring-ai/（design.md D-1~D-3）；稳态规格 openspec/specs/ai-assistant/spec.md；TECH_SELECTION.md B6（经本决策新增）
 
 ## 背景
 

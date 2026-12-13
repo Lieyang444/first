@@ -27,11 +27,13 @@ AGENTS.md ──读取──▶ AI 编码工具（外部）
 | demo-api | backend `HelloController` + frontend 页面/BFF | 前后端链路探活 | `openspec/specs/demo-api/spec.md` |
 | 前端 | `frontend/` 子模块 | Next.js App Router 页面 + 同源薄 BFF | `openspec/specs/toolchain/spec.md` 相关条款 |
 | styling（前端样式栈） | `frontend/` 子模块 `src/app/globals.css` + `src/components/ui/` | Tailwind v4 CSS-first 编译管线 + shadcn/ui（Radix base）组件源码本地维护 | `openspec/specs/styling/spec.md` |
+| ai-assistant | backend `com.example.app.ai` 包 | Spring AI 2.1 标准装配 + 助手探活（启用 200 / 未启用 503 可区分） | `openspec/specs/ai-assistant/spec.md` |
 
 ## 数据/控制流约定
 
 - 后端请求链：`TaskController`（HTTP 视图）→ `TaskService`（用例编排）→ `TaskRules`（领域校验，非法抛 `TaskFieldException`）→ `TaskRepository` 端口（骨架期唯一实现为内存版，ADR-0002）。依赖方向单向，端口不依赖上层。
 - 错误响应由 `TaskApiAdvice`（仅 task 包生效）统一转 400/404；demo-api 的 `HelloController` 刻意置于 task 包外，不受 advice 影响。
+- AI 助手链路：`AssistantController` → `AssistantService`（`ChatModel` 的 ObjectProvider 探测启用态）。缺省 7 个 `spring.ai.model.*` 全为 `none` → `/api/assistant/ping` 回 503"助手未启用"；启用纯经环境变量（`SPRING_AI_MODEL_CHAT=openai` + `SPRING_AI_OPENAI_API_KEY`）→ 200 模型应答。构建与测试永不触网。
 - 前端请求链：`page.jsx` → `lib/api.js` → 同源 `/api/*` → Next.js Route Handler 薄 BFF（服务端转发，上游不可达统一 502）→ 后端 :8080。
 - 前端样式管线：主题 token 经 `src/app/globals.css` CSS-first 声明（无 tailwind.config.js），`@tailwindcss/postcss` 在 `npm run build` 编译出 utility CSS；公共 UI 组件源码在 `src/components/ui/`（shadcn CLI 生成、Radix base，本地维护，组合用 `asChild`）。
 - 外部依赖：后端 Spring Boot 4.2（webmvc）+ JDK 21；前端 next 16.5 / react 19 / vitest 5 / tailwindcss 4.3（`@tailwindcss/postcss`）+ shadcn/ui 组件依赖（Radix base）。两端版本各自由 `pom.xml`、`package.json`+lockfile 锁定，互不引用。

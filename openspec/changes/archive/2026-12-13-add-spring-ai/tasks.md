@@ -22,6 +22,7 @@
 
 - [x] 4.1 父仓 `make verify` 全绿、`make healthcheck` 0 WARN 0 FAIL
 - [x] 4.2 backend 子模块提交推送 → 父仓指针 bump + 文档提交推送（归档时机由人决定）
+- [x] 4.3 归档（2026-12-13 经用户指示执行：delta 2 条 ADDED 合入 `openspec/specs/ai-assistant/spec.md`（稳态格式补 Purpose），change 移入 `archive/2026-12-13-add-spring-ai/`，specs/README 与 ADR-0005 关联行同步，architecture.md 组件表+数据流善后；`make healthcheck` 0 WARN 0 FAIL，在途清零）
 
 ## 验证证据（apply @ 2026-12-12）
 
