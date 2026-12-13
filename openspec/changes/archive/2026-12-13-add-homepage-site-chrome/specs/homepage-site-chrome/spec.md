@@ -1,0 +1,83 @@
+# homepage-site-chrome (delta)
+
+## ADDED Requirements
+
+### Requirement: 全站顶栏与 Hero 出血相接
+系统 SHALL 在根布局渲染全站 sticky 顶栏，包含品牌标识、导航项、AI 入口 CTA 与移动端菜单按钮；顶栏 SHALL 覆盖在 Hero 之上而非置于其下方（Hero 上顶等高于顶栏高度并以等值 `padding-top` 补偿），使其半透明深底始终叠在深色 Hero 上，SHALL NOT 在页面顶部形成与两侧内容割裂的浅色带。顶栏 AI CTA 文案 SHALL 独立于 `AI_CTA.label`，使定稿主 CTA 文案在整页仅出现一次；顶栏 CTA SHALL 与 Hero CTA 同样受 `FEATURES.AI_CHAT` 门控（同开同关）。
+
+#### Scenario: 顶栏与 CTA 门控一致
+- **WHEN** 分别以 `FEATURES.AI_CHAT` 为真与为假渲染含顶栏的页面
+- **THEN** 为真时顶栏含指向 `ROUTES.AI_CHAT` 的链接，为假时顶栏不含任何 AI 入口链接，且其余导航项不受影响
+
+#### Scenario: 主 CTA 文案整页唯一
+- **WHEN** `npm run build` 后检查首页 HTML
+- **THEN** `>Stuck in China? Ask now<` 出现恰好一次（顶栏 CTA 使用独立文案）
+
+### Requirement: 导航与页脚链接单一来源
+顶栏导航项、页脚链接分组与社链 SHALL 集中于 `content/nav.config.ts`，模块加载时 SHALL 经 zod 构建期校验；配置内 SHALL NOT 出现裸 href 字符串——链接一律经 `navHref()` 派生，锚点分支强制走 `homeAnchorHref()`（锚点 id 取自 `lib/home-anchors.ts`），路由分支取值收紧到 `Route` 联合类型。社链图标 SHALL 存语义键而非组件引用，图形由渲染层映射持有。
+
+#### Scenario: 指向未定义路由的字面量不可表达
+- **WHEN** 检查 `content/nav.config.ts` 中的导航与页脚条目
+- **THEN** 所有 href 均由 `navHref()` 产生；新增条目的路由值不在 `Route` 联合内则类型检查失败
+
+#### Scenario: 图标包缺失品牌图形不破坏构建
+- **WHEN** 图标库不含某品牌图形（如 lucide-react 1.x 已移除 `Github`）而配置声明该社链
+- **THEN** 配置层仍通过校验（仅语义键），图形由 `site-footer.tsx` 的内联 SVG 映射提供，`next build` 不因缺失导出而失败
+
+### Requirement: 移动端导航抽屉可达性
+视口低于断点时导航 SHALL 收为菜单按钮 + 抽屉：按钮 SHALL 有 `aria-expanded` 反映开合、尺寸 SHALL ≥44×44 CSS 像素、抽屉开启时 SHALL 可经 Escape 关闭并把焦点交回按钮；页面 SHALL NOT 因抽屉或装饰元素产生横向溢出。
+
+#### Scenario: 抽屉开合与焦点归位
+- **WHEN** 390px 视口下激活菜单按钮后按 Escape
+- **THEN** `aria-expanded` 由 `true` 变 `false`，焦点回到菜单按钮
+
+#### Scenario: 无横向溢出
+- **WHEN** 390px 视口渲染完整首页
+- **THEN** `document.documentElement.scrollWidth - clientWidth` 为 0
+
+### Requirement: 主体跳转链接与地标结构
+根布局 SHALL 提供指向主内容的跳转链接（`href="#main"`）且为可聚焦节点序列中的首个，主体内容 SHALL 包在 `id="main"` 的 `<main>` 元素内，使键盘与读屏用户可跳过顶栏。
+
+#### Scenario: 跳转链接与主体配对
+- **WHEN** `npm run build` 后检查任意页面 HTML
+- **THEN** 同时存在 `href="#main"` 与 `id="main"`，且无障碍树中跳转链接先于顶栏导航
+
+### Requirement: 锚点落点不被顶栏遮挡
+所有可被导航指向的区块（带 `id` 的 `section`）SHALL 声明滚动偏移，使其经锚点滚动后的顶边位于 sticky 顶栏之下（偏移量 SHALL 大于顶栏高度）；该偏移 SHALL 由一条全局规则给出而非逐区块重复设置。
+
+#### Scenario: 四个锚点落点一致
+- **WHEN** 生产构建页面上依次点击顶栏四个导航锚点
+- **THEN** 目标 section 顶边滚动后位于视口 80px 处（顶栏高 64px），区块标题不被遮挡
+
+### Requirement: 全站页脚静态直出
+系统 SHALL 在根布局渲染 RSC 页脚（不引入客户端 JS），包含品牌与标语、至少一组分类链接、外部社链与版权行；外部链接 SHALL 带 `target="_blank"` 与 `rel="noreferrer noopener"`；版权行 SHALL 含 `©` 与四位年份及品牌名。
+
+#### Scenario: 页脚出现在构建产物
+- **WHEN** `npm run build` 后检查首页 HTML
+- **THEN** HTML 含页脚链接分组与匹配 `©\s*20\d{2}` 的版权行
+
+#### Scenario: 外链安全属性
+- **WHEN** 渲染页脚社链
+- **THEN** 每个外链同时含 `target="_blank"` 与包含 `noreferrer` 和 `noopener` 的 `rel`
+
+### Requirement: 亮点区块位置与既有区块次序稳定
+首页 SHALL 新增 `id="highlights"` 亮点区块，其条目数据 SHALL 集中于 `content/highlights.ts` 并经构建期 zod 校验；该区块 SHALL 置于热榜区块之后，且本单元 SHALL NOT 移动或重命名任何既有区块的 `id` 与 DOM 语义结构。亮点卡片 SHALL NOT 渲染为链接（无对应落地页）。
+
+#### Scenario: 区块次序不变
+- **WHEN** `npm run build` 后按文档顺序取首页各区块的 `id`
+- **THEN** 既有 `top-spots`、`ai-scenes`、`feature-nav` 相对次序不变，`highlights` 位于 `top-spots` 之后
+
+#### Scenario: 亮点卡非链接
+- **WHEN** 渲染亮点区块
+- **THEN** 卡片节点不含 `<a>`，区块标题为唯一的 `h2`（由 `SectionHeader` 持有）
+
+### Requirement: 动效令牌化与降级
+页面动效 SHALL 只使用 `transform` 与 `opacity`（不改变布局属性），颜色与时长 SHALL 取自 `globals.css` 令牌（`--color-brand-*`、`--fx-*`），组件层 SHALL NOT 出现硬编码颜色值；滚动渐显 SHALL 为渐进增强——SSR 直出完整内容，隐藏态仅在脚本可用时生效，且在 `prefers-reduced-motion` 下直接可见（不依赖 `!important`）。含位移的装饰元素 SHALL 位于被裁切的容器内。
+
+#### Scenario: 关闭脚本仍见完整内容
+- **WHEN** 检查含渐显包裹的区块的 SSR HTML
+- **THEN** 文本内容完整存在且初始态标记为未隐藏语义（隐藏只由脚本可用时的样式施加）
+
+#### Scenario: 装饰不撑大文档
+- **WHEN** 渲染含极光光晕的区块
+- **THEN** 该区块容器声明裁切（`overflow-hidden`），任意时刻不产生文档级横向滚动条
