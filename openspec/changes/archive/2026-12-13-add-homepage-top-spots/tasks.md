@@ -52,7 +52,7 @@
 - [x] 5.2 `make verify`（含后端 101 项）exit 0；本变更 MUST NOT 改动后端任何 Java 代码与 `contracts/home-ranking.openapi.yaml`（改契约即动 SHA 锁）
 - [x] 5.3 `npx openspec validate add-homepage-top-spots --strict` valid；`make healthcheck` 0 WARN 0 FAIL 且在途仅本变更
 - [x] 5.4 稳态规格自查：本 delta 每条 `### Requirement` 正文 <500 字符（上批 `spec/task` 因 >500 字符吃了 validate WARNING，本批 MUST NOT 复现）
-- [ ] 5.5 交人逐项批准 git 提交/推送与归档（授权边界：批准方案 ≠ 批准 git 操作）
+- [x] 5.5 交人逐项批准 git 提交/推送与归档（授权边界：批准方案 ≠ 批准 git 操作）→ 已三问三答并执行，结果见"提交、推送与归档"节
 
 ## 验证证据（apply 阶段逐条回填）
 
@@ -163,5 +163,21 @@ prod 首页 DOM：`<li>` **10**，卡片顺序 `9001,9002,9003,9004,9005,9006,90
 **必须先请示的分支事实**：`frontend` 当前不在 `main`，而在 `feature/homepage-feature-nav`（上一单元 add-homepage-feature-nav 的提交 `b5ad767` 尚未并入 `main`，其"三分支合并与远端清理"是人明确暂停的事项）。本变更的 `src/lib/routes.ts`、`src/content/hero.config.ts` 是在该分支版本上改的，**切到 `main` 直接提会丢依赖**。故本单元的提交不能自行决定分支归属，已列为 5.5 的第一项请示。
 
 另：`frontend/AGENTS.md` 是 `next build` 自动生成的 agent 规则文件（首行含 `BEGIN:nextjs-agent-rules` 标记），**不属于本变更**，未纳入提交范围。
+
+### 提交、推送与归档（5.5 人逐项批准后执行）
+
+人的三项答复：前端提交**落在当前 feature 分支**；git 动作=**提交并推送**；归档=**提交完成后归档**。
+
+| 仓 | 分支 | 提交 | 内容 | 推送 |
+| --- | --- | --- | --- | --- |
+| backend | `main` | `f314881` | 1 新文件 `application-dev.yml` | `local` `bccafef..f314881`（bare 仓此前落后一版，现已对齐） |
+| frontend | `feature/homepage-feature-nav` | `01718e2` | 24 files +981/−13（排除生成的 `AGENTS.md`） | `local` **新建分支** `feature/homepage-feature-nav`（该分支此前从未推送） |
+| 主仓 | `main` | `5f96315` | change 四件套 + `scripts/seed_homepage.sql` + `tasks/backlog.md` + 两个 gitlink（backend `5ca35a4→f314881`、frontend `b5ad767→01718e2`） | `origin`（GitHub）`cfe8fef..5f96315` |
+
+归档紧随其后（独立一笔）：delta 11 条 ADDED 全量合入 `openspec/specs/homepage-top-spots/spec.md`（去 delta 标题、补 Purpose、`ADDED Requirements`→`Requirements`）；`specs/README.md` 清单追加；`context/architecture.md` post-archive sync（组件表 +1 行、首页首屏那条由"RSC 静态直出"改为动态并补 SpotsRanking/锚点单源/`SPOT_DETAIL_PREFIX`）；`git mv` 入 `openspec/changes/archive/2026-12-13-add-homepage-top-spots/`；proposal 状态行转 archived。
+
+**归档时按实现真值修正的两处规格漂移**（非扩大范围）：① `ROUTES.SPOT_DETAIL` → 实际实现是 `lib/routes.ts` 导出的 `SPOT_DETAIL_PREFIX`（值取 `ROUTES.GUIDES`），delta 写错了符号名；② 去掉稳态规格里残留的"新增"delta 口吻。`/spots/{id}` 404 预期、`spotDetailHref` 空 id 抛错等均与代码逐条核对一致。
+
+**遗留风险提示（须让人知晓）**：主仓 `.gitmodules` 里 frontend 的 URL 指向 GitHub `first_frontend.git`，而本地子仓的远端是 `../../frontend.git`（bare）。本变更前端提交 `01718e2` 目前只存在于本地 bare 仓的 feature 分支，**从 GitHub 克隆主仓的人拿不到该 gitlink 对应对象**——这正是人被暂停的"frontend 三分支合并与远端清理"待办的直接后果，本单元未擅自处理。
 
 

@@ -1,6 +1,6 @@
 # add-homepage-top-spots
 
-状态：propose（待人批准后进入 apply；批准前不写产品代码）
+状态：archived（2026-12-13。propose 经人三项批准（先修根 README 再一起提交推送 / 按 tasks 顺序 TDD 实施 / dev-profile 种子纳入本单元）后进入 apply；apply 全绿——vitest 16 files 118/118、`make verify` exit 0（后端 101 项）、`openspec validate --strict` valid、`make healthcheck` 0 WARN 0 FAIL；git 逐项请示得"前端提交落在 `feature/homepage-feature-nav`、三仓提交并推送、提交完成后再归档"，子仓 backend `f314881` / frontend `01718e2` 与主仓 `5f96315` 推送完成后归档）
 
 依赖：`add-homepage-data-aggregation`（已归档，主仓 `440f0f9` + backend `5ca35a4`）——契约 `contracts/home-ranking.openapi.yaml` 已冻结（SHA-256 `a1ca5368…875d`，锁于 `OpenApiContractTest.LOCKED_SHA256`），后端 `GET /api/home/top-spots` 已实现。本变更是其**消费侧第一个单元**，拓扑序上排在 `add-homepage-hot-posts` 之前。
 
