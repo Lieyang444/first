@@ -30,6 +30,7 @@ AGENTS.md ──读取──▶ AI 编码工具（外部）
 | ai-assistant | backend `com.example.app.ai` 包 | Spring AI 2.1 标准装配 + 助手探活（启用 200 / 未启用 503 可区分） | `openspec/specs/ai-assistant/spec.md` |
 | homepage-hero（首页 Hero） | `frontend/` 子模块 `src/components/home/` + `src/content/hero.config.ts` + `src/lib/routes.ts` | 首页首屏 RSC 静态直出：文案/资源构建期常量（zod 校验）+ 渐变兜底背景 + 主 CTA/次级锚点 | `openspec/specs/homepage-hero/spec.md` |
 | homepage-ai-entry（AI 入口） | `frontend/` 子模块 `src/components/home/ai-scene-cards.tsx` + `src/content/ai-scenes.ts` + `src/lib/features.ts` | 6 场景卡区块（?q= 预置问题透传，2048 字节 zod 守卫）+ `AI_CTA` 契约单一来源（Hero import 同源）+ `FEATURES.AI_CHAT` 双消费方同开关 | `openspec/specs/homepage-ai-entry/spec.md` |
+| homepage-feature-nav（功能导航） | `frontend/` 子模块 `src/components/home/feature-nav.tsx` + `src/content/feature-nav.ts` | 三卡功能导航区块（声明序即渲染序，zod 构建期契约 + `visibleNavCards`/`gridItemClass` 纯函数，3-2-1 网格补位）+ AI 卡为 `FEATURES.AI_CHAT` 第三消费方；`ROUTES` 新增 `/community` `/spots`（目标页未交付 404 属预期） | `openspec/specs/homepage-feature-nav/spec.md` |
 
 ## 数据/控制流约定
 
@@ -37,7 +38,7 @@ AGENTS.md ──读取──▶ AI 编码工具（外部）
 - 错误响应由 `TaskApiAdvice`（仅 task 包生效）统一转 400/404；demo-api 的 `HelloController` 刻意置于 task 包外，不受 advice 影响。
 - AI 助手链路：`AssistantController` → `AssistantService`（`ChatModel` 的 ObjectProvider 探测启用态）。缺省 7 个 `spring.ai.model.*` 全为 `none` → `/api/assistant/ping` 回 503"助手未启用"；启用纯经环境变量（`SPRING_AI_MODEL_CHAT=openai` + `SPRING_AI_OPENAI_API_KEY`）→ 200 模型应答。构建与测试永不触网。
 - 前端请求链：demo 页 `src/app/(home)/demo/page.tsx` → `lib/api.js` → 同源 `/api/*` → Next.js Route Handler 薄 BFF（服务端转发，上游不可达统一 502）→ 后端 :8080。
-- 首页首屏：`src/app/(home)/page.tsx`（RSC 静态直出）→ `HeroSection`（`src/components/home/`，背景 next/image `priority`+`fetchPriority` 且品牌渐变恒在底层）+ `AiSceneCards`（6 场景卡区块 `id="ai-scenes"`，整卡单链接携 `?q=` 预置问题，`FEATURES.AI_CHAT=false` 时与 Hero 主 CTA 同步消失）。文案与资源单一来源 `src/content/hero.config.ts` 与 `src/content/ai-scenes.ts`（均模块加载即 zod parse，非法配置构建/CI 失败；`AI_CTA` 契约由后者拥有、hero.config import 同源）；站内路由与共享参数常量单一来源 `src/lib/routes.ts`（`ROUTES.AI_CHAT=/assistant` + `AI_QUERY_PARAM=q`，会话页本体属 AI 域边界，短期 404 属预期）；特性开关单一来源 `src/lib/features.ts`。
+- 首页首屏：`src/app/(home)/page.tsx`（RSC 静态直出）→ `HeroSection`（`src/components/home/`，背景 next/image `priority`+`fetchPriority` 且品牌渐变恒在底层）+ `AiSceneCards`（6 场景卡区块 `id="ai-scenes"`，整卡单链接携 `?q=` 预置问题，`FEATURES.AI_CHAT=false` 时与 Hero 主 CTA 同步消失）+ `FeatureNav`（三卡功能导航 `id="feature-nav"`，社区/景点攻略/AI 助手声明序直出，AI 卡为 `FEATURES.AI_CHAT` 第三消费方，3-2-1 网格补位）。文案与资源单一来源 `src/content/hero.config.ts`、`src/content/ai-scenes.ts` 与 `src/content/feature-nav.ts`（均模块加载即 zod parse，非法配置构建/CI 失败；`AI_CTA` 契约由 ai-scenes 拥有、hero.config import 同源）；站内路由与共享参数常量单一来源 `src/lib/routes.ts`（`ROUTES.AI_CHAT=/assistant` + `COMMUNITY=/community` + `GUIDES=/spots` + `AI_QUERY_PARAM=q`，会话页与社区/攻略页本体未交付，短期 404 属预期）；特性开关单一来源 `src/lib/features.ts`（`FeatureKey` 含 `ALWAYS` 恒真逃生门）。
 - 前端样式管线：主题 token 经 `src/app/globals.css` CSS-first 声明（无 tailwind.config.js），`@tailwindcss/postcss` 在 `npm run build` 编译出 utility CSS；公共 UI 组件源码在 `src/components/ui/`（shadcn CLI 生成、Radix base，本地维护，组合用 `asChild`）。
 - 外部依赖：后端 Spring Boot 4.2（webmvc，虚拟线程启用）+ Java 25（release，B2 基线）；前端 next 16.5 / react 19 / vitest 5 / tailwindcss 4.3（`@tailwindcss/postcss`）+ shadcn/ui 组件依赖（Radix base）。两端版本各自由 `pom.xml`、`package.json`+lockfile 锁定，互不引用。
 

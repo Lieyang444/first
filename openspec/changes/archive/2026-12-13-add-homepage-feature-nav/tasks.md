@@ -25,4 +25,12 @@
 
 - [x] 4.1 主仓 `make verify` exit 0 + `make healthcheck` 无新增 WARN/FAIL。
 - [x] 4.2 `npx openspec validate add-homepage-feature-nav --strict` 通过。
-- [ ] 4.3 AskUserQuestion 请示 git 提交/推送（子仓分支方案）与归档时机（逐项，勿代决）。
+- [x] 4.3 AskUserQuestion 请示 git 提交/推送（子仓分支方案）与归档时机（逐项，勿代决）。
+
+## 验证证据（apply 收口 + 归档）
+
+- RED：3 文件失败（feature-nav.test.tsx 文件级收集失败 + hero/flag-consistency 扩展用例 4 failed），根因 = `@/content/feature-nav`/`@/components/home/feature-nav` 缺模块 + ROUTES 缺 COMMUNITY/GUIDES；既有 26 用例零回归
+- GREEN：`npm test` 73/73（新增 25：feature-nav 15 + flag-consistency +1 + hero 合页扩展 + styling 冒烟 +1 等）、`npx tsc --noEmit` exit 0（含 __tests__，next build 亦 type check）
+- 主仓：`make verify` exit 0、`make healthcheck` 0 WARN 0 FAIL（唯一在途=本变更四件套齐备）、`validate add-homepage-feature-nav --strict` 通过
+- git（逐项批准，三项均按推荐）：frontend 新分支 `feature/homepage-feature-nav` `b5ad767`（8 files +389/−8，自 84aae72 起出）已推 origin 并 ls-remote 确认；主仓 `c686f74` 已推 origin/main（gitlink 84aae72→b5ad767）
+- 归档：delta 4 条 ADDED 合入 `openspec/specs/homepage-feature-nav/spec.md`（补 Purpose；R2 措辞按实现校正为 `visibleNavCards` 纯函数）；specs/README 清单追加；architecture.md 组件行 + 首页链路 bullet 同步；本目录移入 `archive/2026-12-13-add-homepage-feature-nav/`

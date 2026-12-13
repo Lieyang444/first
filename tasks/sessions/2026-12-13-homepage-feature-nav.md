@@ -12,3 +12,14 @@
 - 浏览器层债务：已追加进 backlog `add-frontend-e2e-toolchain`（prefetch 仅可见卡一次、tap≥44px、3/2/1 卡三档截图补位、axe、三卡死链 crawl、新标签无 query 泄漏）
 - 下一步：4.3 git 逐项请示——(a) frontend 子仓提交推送（建议新分支 feature/homepage-feature-nav，自 84aae72 起出）；(b) 主仓提交推送 main（四件套 + backlog + 检查点 + gitlink bump）。归档（4 条 ADDED 落 specs/homepage-feature-nav/ + specs/README + architecture.md 同步）时机由人决定
 - 未提交内容：frontend 子仓（新 2 源文件 + 改 2 源文件 + 新 1 测试 + 改 3 测试）；主仓（openspec/changes/add-homepage-feature-nav/ 四件套含勾选、tasks/backlog.md 追加、tasks/sessions 本文件、frontend gitlink 指针待提交后 bump）
+
+---
+
+# checkpoint — add-homepage-feature-nav — 2026-12-13 14:40（子仓推送与归档落库）
+
+- 触发：人三项批准（均"按照你推荐的来"）——子仓新分支提交推送 / 主仓提交推送 main / git 完成后一并归档
+- 子仓已推送：frontend `b5ad767`（feat: add homepage feature-nav…，8 files +389/−8，3 新文件）→ origin/feature/homepage-feature-nav（新分支，自 84aae72 即 ai-entry 分支 HEAD 起出）；`git ls-remote` 确认远端=本地 HEAD、status 干净后才动归档。遗留：`feature/homepage-hero`、`feature/homepage-ai-entry`、`feature/homepage-feature-nav` 均未合子仓 main、远端 `feature/frontend-styling-stack` 未删——均待另行指示，勿动
+- 主仓 apply 提交已推送：`c686f74`（四件套 + backlog 追加 + 检查点 + gitlink 84aae72→b5ad767）→ origin/main
+- 归档已执行：delta 4 条 ADDED 全量合入 `openspec/specs/homepage-feature-nav/spec.md`（稳态格式：去 (delta)、补 Purpose、ADDED→Requirements；R2 措辞按实现校正 `filter`→`visibleNavCards` 纯函数，稳态与代码一致铁律）；specs/README 清单追加 homepage-feature-nav；architecture.md 组件清单 +homepage-feature-nav 行 + 首页首屏 bullet 重写（三区块 + feature-nav 来源 + ROUTES 三新键 404 预期 + FeatureKey/ALWAYS 措辞）；proposal 状态转 archived、tasks 4.3 勾选 + 验证证据节；change 目录移入 `openspec/changes/archive/2026-12-13-add-homepage-feature-nav/`
+- 归档后验证：`npx openspec validate --all` 9 passed 0 failed（spec/task 长度 WARNING 为既有项）、`make healthcheck` 0 WARN 0 FAIL 且在途变更=0
+- 遗留提示：① 三卡中文文案为 D-6 暂定稿，定稿单点替换 `content/feature-nav.ts`；② 浏览器级验收判据已在 backlog `add-frontend-e2e-toolchain`（本单元追加节）；③ `/community` `/spots` 404 待社区/攻略页面单元交付时消解；④ homepage 6 单元中静态三件套（hero/ai-entry/feature-nav）已齐，下一单元选型待定（榜单/AI 会话页本体等）

@@ -1,6 +1,6 @@
 # add-homepage-feature-nav
 
-状态：proposed（2026-12-13，经用户"开工 feature-nav"批准）
+状态：archived（2026-12-13，经用户"开工 feature-nav"批准开工；apply 验证全绿后 git 逐项批准（三项均"按照你推荐的来"），子仓 `b5ad767`/主仓 `c686f74` 推送完成后归档）
 
 ## Why
 
