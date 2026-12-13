@@ -17,7 +17,7 @@
 
 ## 前端工程（add-homepage-hero 移交项）
 
-- [ ] `add-frontend-e2e-toolchain`：浏览器级验收工具链（Playwright 375/768/1366 截图对比/禁 JS/锚点/prefetch/触达区域、axe、Lighthouse LCP/CLS 报告、Storybook 演示页）+ Makefile target 与 CI 接线；判据见 `openspec/homepage/homepage-hero.md` §4 未覆盖项（design D-3 分层）；hero 交付后启动，服务对象就位后选型（由 add-homepage-hero 显式移交，勿重复登记）。ai-entry 追加判据（由 add-homepage-ai-entry 移交，勿重复登记）：375 单列 6 卡全可触达/768 两列/1366 三列截图无溢出、axe 0 violation、`#ai-scenes` 区块零网络请求、`FEATURES.AI_CHAT=false` 双构建产物中区块与 Hero 主 CTA 同时消失（flag 双构建矩阵，vitest 层仅覆盖渲染一致性）、hydration 无 mismatch 告警
+- [ ] `add-frontend-e2e-toolchain`：浏览器级验收工具链（Playwright 375/768/1366 截图对比/禁 JS/锚点/prefetch/触达区域、axe、Lighthouse LCP/CLS 报告、Storybook 演示页）+ Makefile target 与 CI 接线；判据见 `openspec/homepage/homepage-hero.md` §4 未覆盖项（design D-3 分层）；hero 交付后启动，服务对象就位后选型（由 add-homepage-hero 显式移交，勿重复登记）。ai-entry 追加判据（由 add-homepage-ai-entry 移交，勿重复登记）：375 单列 6 卡全可触达/768 两列/1366 三列截图无溢出、axe 0 violation、`#ai-scenes` 区块零网络请求、`FEATURES.AI_CHAT=false` 双构建产物中区块与 Hero 主 CTA 同时消失（flag 双构建矩阵，vitest 层仅覆盖渲染一致性）、hydration 无 mismatch 告警；feature-nav 追加判据（由 add-homepage-feature-nav 移交，勿重复登记）：三卡 hover 时 prefetch 仅对可见卡发一次路由请求、点击目标 tap≥44px、3 卡/2 卡（AI_CHAT=false）/1 卡三档 375/768/1366 截图验证 3-2-1 补位（末位 md 通栏、单卡不左孤）、axe `#feature-nav` 0 violation、`/community` `/spots` `/assistant` 三卡死链 crawl（目标页未交付期允许 404 但须与 D-1 预期清单一致）、新标签打开 /assistant 无 query 泄漏
 
 ## 想法池（未成形，进不了上表）
 
