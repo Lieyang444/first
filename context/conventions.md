@@ -33,6 +33,19 @@
 - 位置镜像结构：`src/foo/bar.ts` ↔ `tests/unit/foo/test_bar.*`；跨模块进 `tests/integration/`。
 - AAA（Arrange-Act-Assert）三段分明；无 `sleep` 硬等待；无跨测试共享可变状态。
 
+## 数据库与迁移（MySQL 8.0）
+
+要点抄录自工作区级 MySQL 8.0 表规范调研；该调研在 repo 之外，不作为 repo 内文档的引用目标，以本节为准（ADR-0007）。只登记已实际落到迁移脚本与测试里的条目。
+
+- 时间列统一 `DATETIME(3)`（不用 `TIMESTAMP`：避开 2038 与隐式时区转换），默认值 `NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`。写路径不依赖 `ON UPDATE CURRENT_TIMESTAMP(3)`——`updated_at` 由应用显式写入，MySQL 与 H2 行为才必然一致。
+- 布尔列写 `BOOLEAN`，语义即 MySQL 的 signed `TINYINT(1)`；不用 `BIT`，不用 0/1 魔法数代替布尔。
+- 索引用独立语句 `CREATE INDEX idx_<table>_<cols>` / `CREATE UNIQUE INDEX uk_<table>_<cols>`，不写建表内联 `KEY`（H2 无内联 KEY 语法，独立语句两引擎等价）。
+- 主键 `BIGINT AUTO_INCREMENT`；有天然幂等键的表（如日聚合结果表）直接用复合主键，不额外造自增列。
+- 省略 `ENGINE` / `CHARSET` 子句：MySQL 8.0 默认 InnoDB + utf8mb4 即项目规范，H2 不认这两个子句。
+- 跨域引用不建库级外键（被引用表所有权未落主），完整性由应用层存在性校验 + `idx_` 支撑；域单元接管该表后如需硬约束另开 change 加。
+- 迁移脚本 `V<n>__<snake_case>.sql`，只增不改（改已发布脚本内容会破坏 Flyway checksum 校验）；同一份脚本须在 MySQL 与 H2 `MODE=MySQL` 下都可执行，确实无法统一时才拆 `db/migration/common/` + 方言目录（ADR-0007）。
+- SQL 关键字大写、标识符小写 snake_case。注意存量表名单复数不一致（`posts` 对 `spot`/`guide`）系规格 §4 原文所致，域单元接管时统一，勿在新表上扩散。
+
 ## 语言与语气
 
 文档中文、代码英文；文档风格：短句、表格优先、每个目录一份不超过 100 行的 README。

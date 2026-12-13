@@ -56,11 +56,11 @@
 - 约束条件：统一 Java 25（LTS，Boot 4.x 最低 Java 17，但基线取 25）；启用虚拟线程（`spring.threads.virtual.enabled=true`）；默认 JVM 容器镜像。GraalVM native 不启用，列为延期评估项（触发条件：规模化的冷启动或内存瓶颈；届时收益参考约 80-136MB / 50-100ms）。
 - 理由：LTS 线匹配长期运行；虚拟线程以近零成本提升 IO 并发；native 构建增加反射配置与 CI 复杂度，现阶段不值得默认承担。
 
-### B3 数据层：PostgreSQL + Spring 管理栈
+### B3 数据层：MySQL 8.0 + Flyway + Spring 管理栈
 
 - 适用范围：后端持久化与 schema 变更。
-- 约束条件：主库 PostgreSQL；ORM 用 Boot 4.2 管理的 Spring Data JPA（Hibernate 7.4 线），不自选其他 ORM；schema 变更走版本化迁移脚本。
-- 理由：PostgreSQL 是团队经验圈内默认稳妥项；采用 Boot 管理版本以免陷入依赖仲裁与升级断层。
+- 约束条件：主库 MySQL 8.0，连接参数全走环境变量；dev/test 用 H2 内嵌 `MODE=MySQL` 双形态（同一套迁移脚本双向兼容，方言分裂时才拆 `db/migration/common` + 方言目录）。schema 变更走版本化迁移脚本，工具定为 Flyway（Boot 4.2 BOM 管理版本）。数据访问层：引入 ORM 时取 Boot 管理的 Spring Data JPA（Hibernate 7.4 线），不自选其他 ORM；聚合读模型、多表 join 与批写路径允许 `JdbcTemplate`/`NamedParameterJdbcTemplate` 直写 SQL——JdbcTemplate 不是 ORM，不触"不自选其他 ORM"条款（措辞裁决见 ADR-0007）。表规范要点（`DATETIME(3)`、`BOOLEAN` ≡ signed `TINYINT(1)`、`idx_`/`uk_` 显式命名）见 `context/conventions.md`。
+- 理由：原 PostgreSQL 初选经 `add-homepage-data-aggregation` 变更（2026-12-13）按 §0 流程解除，记 `ADR-0007`——输入规格 DDL 为 MySQL 方言、`openspec/homepage/README.md` 钉"后端单元遵循项目 MySQL/迁移规范"、工作区级 MySQL 8.0 表规范调研晚于本文定稿，三者一致指向 MySQL。迁移工具与 ORM 版本仍取 Boot 管理，以免陷入依赖仲裁与升级断层。
 
 ### B4 认证与安全：Spring Security 7
 

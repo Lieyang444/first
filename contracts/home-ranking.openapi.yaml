@@ -1,0 +1,346 @@
+openapi: 3.0.3
+info:
+  title: 首页榜单与管理 API（add-homepage-data-aggregation）
+  version: 1.0.0
+  description: >
+    两榜读接口 + 推荐位管理 CRUD 的冻结契约（design D-3）。本文件是 wire 形状唯一出处：
+    后端实现与 OpenApiContractTest SHA-256 快照锁均指向此文件；任何修改必须同步
+    OpenApiContractTest.LOCKED_SHA256（变更即 diff 评审）。
+servers:
+  - url: /
+paths:
+  /api/home/top-spots:
+    get:
+      operationId: getTopSpots
+      summary: 七日热门景点榜（views_7d 聚合 + editorial 覆盖）
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 榜单数组；冷启动（无任何数据）为空数组而非 404
+          headers:
+            X-Cache:
+              schema:
+                type: string
+                enum: [HIT, MISS]
+              description: 300s TTL 缓存命中标记（缓存故障时恒 MISS，响应仍 200——可用性优先）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TopSpotItem'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+  /api/home/hot-posts:
+    get:
+      operationId: getHotPosts
+      summary: 热议帖榜（reply_count 排序 + editorial 覆盖）
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 榜单数组；冷启动为空数组
+          headers:
+            X-Cache:
+              schema:
+                type: string
+                enum: [HIT, MISS]
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HotPostItem'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+  /api/admin/recommend-slots:
+    get:
+      operationId: listRecommendSlots
+      summary: 推荐位列表（按 page 过滤，id 升序）
+      security:
+        - AdminToken: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: string
+            default: home
+      responses:
+        '200':
+          description: 推荐位数组
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecommendSlotView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createRecommendSlot
+      summary: 新建推荐位（校验通过即生效并失效榜单缓存）
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendSlotInput'
+      responses:
+        '201':
+          description: 创建成功，回读视图（含服务端生成的 id 与 updated_at）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendSlotView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+  /api/admin/recommend-slots/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    put:
+      operationId: replaceRecommendSlot
+      summary: 全量替换（校验同 POST）
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendSlotInput'
+      responses:
+        '200':
+          description: 更新后的完整视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendSlotView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+    patch:
+      operationId: patchRecommendSlot
+      summary: 局部更新（缺席字段保持现值；合并后过同一套校验）
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+      responses:
+        '200':
+          description: 更新后的完整视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendSlotView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+    delete:
+      operationId: deleteRecommendSlot
+      summary: 删除推荐位（成功即失效榜单缓存）
+      security:
+        - AdminToken: []
+      responses:
+        '204':
+          description: 已删除，无响应体
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    AdminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: >
+        fail-closed：服务端未配置 token（homepage.admin.api-token / ADMIN_API_TOKEN 皆缺位）
+        时一律 401，宁拒勿放。
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 20
+        default: 10
+      description: 缺省 10；非整数或越界一律 INVALID_LIMIT（不回落默认值）
+  responses:
+    Unauthorized:
+      description: token 缺失/错误，或服务端未配置 token（fail-closed）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            detail: missing or invalid admin token
+    NotFound:
+      description: 推荐位不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SLOT_NOT_FOUND
+            detail: recommend slot not found: 42
+    InvalidRequest:
+      description: 输入非法；error 为封闭错误码，detail 为人读说明，失败请求零副作用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            invalid_limit:
+              value: {error: INVALID_LIMIT, detail: "limit 必须在 1..20 之间，收到：0"}
+            invalid_position:
+              value: {error: INVALID_POSITION, detail: "position 必须在 1..20，收到：21"}
+            invalid_time_window:
+              value: {error: INVALID_TIME_WINDOW, detail: "要求 start_at < end_at"}
+            item_not_found:
+              value: {error: ITEM_NOT_FOUND, detail: "实体不存在"}
+            invalid_slot_key:
+              value: {error: INVALID_SLOT_KEY, detail: "slot_key 不在枚举内"}
+  schemas:
+    Error:
+      type: object
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          description: 封闭错误码（新增码 = 契约变更，需同步快照锁）
+          enum:
+            - UNAUTHORIZED
+            - SLOT_NOT_FOUND
+            - INVALID_LIMIT
+            - INVALID_POSITION
+            - INVALID_TIME_WINDOW
+            - ITEM_NOT_FOUND
+            - INVALID_SLOT_KEY
+        detail:
+          type: string
+    RankedFields:
+      type: object
+      description: 两榜共用字段（rank 恒从 1 连续，无洞无重复实体——覆盖算法保证）
+      required: [rank, source]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+          enum: [auto, editorial]
+    TopSpotItem:
+      allOf:
+        - $ref: '#/components/schemas/RankedFields'
+        - type: object
+          required: [spot_id, title, views_7d]
+          properties:
+            spot_id:
+              type: string
+              description: 字符串承载（前端 JS number 精度防御），值为雪花/自增 id 的十进制文本
+              example: "88"
+            title:
+              type: string
+            cover_url:
+              type: string
+              nullable: true
+            views_7d:
+              type: integer
+              format: int64
+              description: 窗口锚定 anchor=min(max(stat_date), T-1)、含 7 个聚合日、多 guide 求和
+    HotPostItem:
+      allOf:
+        - $ref: '#/components/schemas/RankedFields'
+        - type: object
+          required: [post_id, title, reply_count, post_type, tags, author, last_reply_at]
+          properties:
+            post_id:
+              type: string
+            title:
+              type: string
+            reply_count:
+              type: integer
+            author:
+              type: object
+              properties:
+                nickname:
+                  type: string
+                  nullable: true
+                  description: D-7 占位列回退——作者域接管前恒 null
+            post_type:
+              type: string
+              description: 占位回退默认 discussion
+            tags:
+              type: array
+              items:
+                type: string
+            last_reply_at:
+              type: string
+              format: date-time
+              description: 末响时间；帖子域接管前回退 published_at
+    RecommendSlotInput:
+      type: object
+      required: [page, slot_key, item_type, item_id, position, start_at, end_at]
+      properties:
+        page:
+          type: string
+          example: home
+        slot_key:
+          type: string
+          enum: [home_top_spots, home_hot_posts]
+        item_type:
+          type: string
+          enum: [spot, post]
+        item_id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+          minimum: 1
+          maximum: 20
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        enabled:
+          type: boolean
+          default: true
+    RecommendSlotView:
+      allOf:
+        - $ref: '#/components/schemas/RecommendSlotInput'
+        - type: object
+          required: [id, updated_at]
+          properties:
+            id:
+              type: integer
+              format: int64
+            updated_at:
+              type: string
+              format: date-time
