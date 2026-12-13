@@ -1,5 +1,7 @@
 # homepage-hero — 首页 Hero 区完整规格
 
+> **口径改判（2026-12-13，change: redesign-homepage-overseas-market）**：本文件 §1 的主 CTA `"Stuck in China? Ask now"`、次级引导「浏览热门景点」及隐含的「中文用户」定位**已失效**——产品转向海外市场（面向入境中国的海外旅行者），首页文案统一英文定稿，新值见该 change 的 design D-1b。本文件其余结构性要求（RSC 直出、唯一 `h1`、`next/image` 兜底、断点档位）继续有效。保留原文是为可追溯，勿据其恢复旧文案。
+
 单元索引与其余 5 单元见同目录 `README.md`。技术栈约束：React + Next.js App Router（RSC 优先）、Tailwind CSS + shadcn/ui、mobile-first 响应式、图片一律 `next/image`。
 
 ## 1. 模块边界
