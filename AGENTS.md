@@ -19,7 +19,7 @@
 | 子模块 | 路径（根下） | 远端（`.gitmodules` URL） | 职责定位 | 技术栈 |
 | --- | --- | --- | --- | --- |
 | frontend | `frontend/` | `https://github.com/Lieyang444/first_frontend.git` | 用户界面 SPA，仅经 `/api` 调用后端，不含业务规则 | Next.js 16.5（App Router）+ React 19 + Vitest 5 + Tailwind CSS 4.3 + shadcn/ui（Radix base）（npm 项目 `my-first-project-frontend`） |
-| backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 21（release）+ Spring Boot 4.2.0（webmvc）+ Spring AI 2.1.0（BOM 管理，openai starter，缺省 `spring.ai.model.chat=none`）+ Maven，根包 `com.example.app` |
+| backend | `backend/` | `https://github.com/Lieyang444/first_backend.git` | REST API 服务（`/api/**`），业务规则与数据持久化所在 | Java 25（release，B2）+ Spring Boot 4.2.0（webmvc，虚拟线程启用）+ Spring AI 2.1.0（BOM 管理，openai starter，缺省 `spring.ai.model.chat=none`）+ Maven，根包 `com.example.app` |
 
 主仓库远端为 `https://github.com/Lieyang444/first.git`。
 

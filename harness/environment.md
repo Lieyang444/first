@@ -5,7 +5,7 @@
 | 工具 | 最低版本 | 本机版本 | 用途 | 校验方式 |
 | --- | --- | --- | --- | --- |
 | git | 2.30 | 2.53.0 | 版本控制 | `make doctor` |
-| JDK | 21（编译目标 release=21） | 27.0.1 | 后端运行时 | `make doctor` |
+| JDK | 25（编译目标 release=25，TECH_SELECTION B2；编译/运行经 JDK 27 实测） | 27.0.1 | 后端运行时 | `make doctor` |
 | Maven | 3.9 | 3.10.2 | 后端构建 | `make doctor` |
 | Node.js | 20.9（Next.js 16 engines 要求） | 26.15.0 | 前端构建/测试 | `make doctor` |
 | npm | 10+ | 12.2.3 | 前端包管理 | `make doctor` |

@@ -36,7 +36,7 @@ AGENTS.md ──读取──▶ AI 编码工具（外部）
 - AI 助手链路：`AssistantController` → `AssistantService`（`ChatModel` 的 ObjectProvider 探测启用态）。缺省 7 个 `spring.ai.model.*` 全为 `none` → `/api/assistant/ping` 回 503"助手未启用"；启用纯经环境变量（`SPRING_AI_MODEL_CHAT=openai` + `SPRING_AI_OPENAI_API_KEY`）→ 200 模型应答。构建与测试永不触网。
 - 前端请求链：`page.jsx` → `lib/api.js` → 同源 `/api/*` → Next.js Route Handler 薄 BFF（服务端转发，上游不可达统一 502）→ 后端 :8080。
 - 前端样式管线：主题 token 经 `src/app/globals.css` CSS-first 声明（无 tailwind.config.js），`@tailwindcss/postcss` 在 `npm run build` 编译出 utility CSS；公共 UI 组件源码在 `src/components/ui/`（shadcn CLI 生成、Radix base，本地维护，组合用 `asChild`）。
-- 外部依赖：后端 Spring Boot 4.2（webmvc）+ JDK 21；前端 next 16.5 / react 19 / vitest 5 / tailwindcss 4.3（`@tailwindcss/postcss`）+ shadcn/ui 组件依赖（Radix base）。两端版本各自由 `pom.xml`、`package.json`+lockfile 锁定，互不引用。
+- 外部依赖：后端 Spring Boot 4.2（webmvc，虚拟线程启用）+ Java 25（release，B2 基线）；前端 next 16.5 / react 19 / vitest 5 / tailwindcss 4.3（`@tailwindcss/postcss`）+ shadcn/ui 组件依赖（Radix base）。两端版本各自由 `pom.xml`、`package.json`+lockfile 锁定，互不引用。
 
 ## 更新规则
 
