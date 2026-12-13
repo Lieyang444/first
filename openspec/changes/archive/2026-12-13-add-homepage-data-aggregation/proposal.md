@@ -1,6 +1,6 @@
 # add-homepage-data-aggregation
 
-状态：proposed（2026-12-13，经用户"开工数据聚合单元"批准开 propose；输入规格 `openspec/homepage/homepage-data-aggregation.md`）
+状态：archived（2026-12-13，经用户"立即开工 apply"批准开工；apply/文档验证全绿后 git 逐项请示（子仓与主仓均"按你推荐的来"=直上 main 并推送，归档"本次一并归档"），子仓 `5ca35a4` / 主仓 `440f0f9` 推送完成后归档）
 
 ## Why
 

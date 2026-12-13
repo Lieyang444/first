@@ -39,3 +39,15 @@ backend 子仓（全部未提交）：
 
 4.1 主仓 `make verify` exit 0 + `make healthcheck` 无新增 WARN/FAIL；4.2 `npx openspec validate add-homepage-data-aggregation --strict`；4.3 AskUserQuestion **逐项**请示（勿代决）：(a) backend 子仓提交（直上 main 还是开 `feat/` 分支）与是否推送；(b) 主仓提交推送内容=change 四件套 + contracts/ + scripts/seed_homepage.sql + TECH_SELECTION B3 + ADR-0007 + conventions 节 + backlog + 本检查点 + backend gitlink 指针 bump；(c) 归档时机（delta 合入 `openspec/specs/homepage-data-aggregation/` + `specs/README` + `architecture.md` post-archive sync，需新增数据层链路一节）
 - 归档后遗留提示：两榜（top-spots/hot-posts）消费单元待契约冻结后逐个开工（需另行批准）；真 MySQL 矩阵/告警链/后台 UI/压测与多实例四项见 `tasks/backlog.md`"后端数据与运维"节
+
+---
+
+# checkpoint — add-homepage-data-aggregation — 2026-12-13 23:58（git 收口与归档落库）
+
+- 触发：人逐项答复三问——子仓"按你推荐的来"（直上 main 并推送）、主仓"按你推荐的来"（同上）、归档"本次一并归档"
+- 子仓已推送：backend `5ca35a4`（`feat(ranking): aggregate homepage stats and serve ranked lists with admin slots`，32 files +2510）→ `origin/main`（292db0d→5ca35a4）；`git ls-remote` 确认远端=本地 HEAD、status 干净后才动主仓
+- 主仓已推送：`440f0f9`（`feat(homepage-data-aggregation): add change spec, OpenAPI contract, ADR-0007 and B3 revision`，12 files +712/−5，含 backend gitlink bump 292db0d→5ca35a4）→ `origin/main`（6733a36→440f0f9）
+- 归档已执行（本 checkpoint 所在提交为归档批次）：delta 6 条 ADDED 全量合入 `openspec/specs/homepage-data-aggregation/spec.md`（稳态格式：去 delta 标题、补 Purpose、`ADDED Requirements`→`Requirements`）；`specs/README` 清单追加；`context/architecture.md` post-archive sync（组件清单 +1 行、新增"数据层与榜单链路""榜单契约"两条、外部依赖补数据层四件）；change 目录 `git mv` 入 `openspec/changes/archive/2026-12-13-add-homepage-data-aggregation/`；proposal 状态行转 archived
+- 稳态规格与 delta 的三处措辞差（按实现真值修正，非扩大范围）：① token 绑定序补"配置属性 `homepage.admin.api-token` 优先、回退 env `ADMIN_API_TOKEN`"（delta 只写 env，与实测不符）；② "（单事务）"改"（校验先于写入，单条 DML 原子生效）"——实现未开显式事务，靠校验前置保证无半成品行；③ PATCH=现值合并后过同一套全量校验补进正文。另把管理 API 那条正文由 510 字符压到 466，消解 `validate --strict` 的"requirement 过长"警告
+- 归档后复校：`npx openspec validate --all --strict` **9 passed / 1 failed**——唯一失败是既有 `spec/task` 的同类"正文 >500 字符"警告（本单元零触碰，先前既存）；本规格 6 条正文实测 134–490 字符；`make healthcheck` **0 WARN 0 FAIL**、在途变更检查为空（在途=0）
+- 遗留提示：① `spec/task` 该条正文超 500 字符属既有文档债，下次触碰 task 能力时顺手拆；② 两榜消费单元（top-spots / hot-posts）待各自批准后排期，开工前先读本文"契约要点"节；③ 四项后端债务见 `tasks/backlog.md`"后端数据与运维"节；④ 域单元接管四张占位表时须一并接管 `scripts/seed_homepage.sql`
