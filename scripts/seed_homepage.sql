@@ -14,17 +14,22 @@
 -- 若将来要在真 MySQL 上灌这份数据，把 DATEADD 换回 DATE_SUB/DATE_ADD 即可，其余无需改动。
 
 -- 景点（10 个，覆盖"零浏览实体也出榜"的 9010；9001 挂两个 guide 验证多攻略求和口径）
+-- cover_url 改为**站内相对路径**（原为 https://images.example.com/spot-90NN.jpg —— 一个不存在的域，
+-- 首页 8 张封面全部经 /_next/image 打上游失败返 500，实际渲染永远走 onError 降级）。
+-- 素材由 frontend/scripts/generate-spot-covers.mjs 程序生成（抽象示意图，非实景），
+-- 落在 frontend/public/media/spots/；相对路径不查 next/image 远程白名单，故 NEXT_IMAGE_HOSTS 可留空。
+-- 9008 / 9010 刻意保持 NULL：这两条是"无封面"分支的常驻样本，别让它们被素材补齐后失去覆盖。
 DELETE FROM spot WHERE id BETWEEN 9001 AND 9010;
 INSERT INTO spot (id, title, cover_url, published_at) VALUES
-  (9001, '西湖', 'https://images.example.com/spot-9001.jpg', CURRENT_TIMESTAMP),
-  (9002, '灵隐寺', 'https://images.example.com/spot-9002.jpg', CURRENT_TIMESTAMP),
-  (9003, '断桥', 'https://images.example.com/spot-9003.jpg', CURRENT_TIMESTAMP),
-  (9004, '雷峰塔', 'https://images.example.com/spot-9004.jpg', CURRENT_TIMESTAMP),
-  (9005, '西溪湿地', 'https://images.example.com/spot-9005.jpg', CURRENT_TIMESTAMP),
-  (9006, '河坊街', 'https://images.example.com/spot-9006.jpg', CURRENT_TIMESTAMP),
-  (9007, '宋城', 'https://images.example.com/spot-9007.jpg', CURRENT_TIMESTAMP),
+  (9001, '西湖', '/media/spots/spot-9001.webp', CURRENT_TIMESTAMP),
+  (9002, '灵隐寺', '/media/spots/spot-9002.webp', CURRENT_TIMESTAMP),
+  (9003, '断桥', '/media/spots/spot-9003.webp', CURRENT_TIMESTAMP),
+  (9004, '雷峰塔', '/media/spots/spot-9004.webp', CURRENT_TIMESTAMP),
+  (9005, '西溪湿地', '/media/spots/spot-9005.webp', CURRENT_TIMESTAMP),
+  (9006, '河坊街', '/media/spots/spot-9006.webp', CURRENT_TIMESTAMP),
+  (9007, '宋城', '/media/spots/spot-9007.webp', CURRENT_TIMESTAMP),
   (9008, '九溪烟树', NULL, CURRENT_TIMESTAMP),
-  (9009, '龙井村', 'https://images.example.com/spot-9009.jpg', CURRENT_TIMESTAMP),
+  (9009, '龙井村', '/media/spots/spot-9009.webp', CURRENT_TIMESTAMP),
   (9010, '云栖竹径', NULL, CURRENT_TIMESTAMP);
 
 -- 攻略（9001 → 2 篇；9010 故意无攻略，同时验证零攻略 + 零浏览）
