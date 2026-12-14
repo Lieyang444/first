@@ -266,6 +266,10 @@ components:
               example: "88"
             title:
               type: string
+            title_en:
+              type: string
+              nullable: true
+              description: 英文展示名（unify-spot-display-name-en 预留，非 required）。后端尚未交付：缺席时前端回退 title，MUST NOT 因此判非法或丢弃条目
             cover_url:
               type: string
               nullable: true
