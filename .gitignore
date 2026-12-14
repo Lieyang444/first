@@ -23,5 +23,8 @@ coverage/
 .mypy_cache/
 __pycache__/
 
+# 本地启停运行态（pid / 日志 / state.env，由 scripts/dev-up.sh 写入）
+.run/
+
 # git worktree 工作区（superpowers: using-git-worktrees 约定）
 .worktrees/

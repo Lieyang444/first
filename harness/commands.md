@@ -18,6 +18,9 @@ AI 助手只运行下表中的命令。需要新能力时：先在本表登记�
 | `make build` | 产物构建：后端 boot jar + 前端 .next/（next build） | 提交前、发布演练 | jar 与 .next/ 产出，退出码 0 |
 | `make dev-backend` | 前台运行 Spring Boot（:8080） | 联调；后台执行时用 `&` 或 tmux | Started Application 日志 |
 | `make dev-frontend` | 前台运行 Next.js dev server（:3000，/api 经薄 BFF 转发 8080） | 联调 | ready + Local: URL |
+| `make dev-up` | 一键后台启动前后端（幂等；自动注入 `APP_ORIGIN`/`BACKEND_URL`；后端缺 jar 时回退离线 classpath 直跑） | 需要常驻两端做端到端证据时；重复执行=健康检查，不会重复拉起 | `[dev-up] OK` 逐行 + 两个 URL 与日志路径；端口被陌生进程占用则 FAIL 退 1（绝不代杀） |
+| `make dev-down` | 一键关闭 `make dev-up` 拉起的前后端（幂等；TERM 优雅退出，超时才 KILL，随后复核端口已释放） | 联调结束、交还端口时；可重复执行 | `[dev-down] OK` 已释放/已清理，或"未在运行"；退 0。端口仍被占用退 1，需 `ARGS=--force` 才处理非本脚本记录的进程 |
+| `make e2e` | 跑前端 Playwright E2E（`frontend/tests/e2e/`；基址与"生产/开发"模式自动取自 `.run/state.env`，故换端口后无需重复传参；不负责起停服务） | 改了首页 Hero/顶栏等运行态行为、或归档变更前需要运行态证据时。生产判据需先 `make build && make dev-up ARGS=--build` | `Running N tests` + 全 passed；跳过项会写明原因。服务没起来/缺 `@playwright/test`/缺 chromium 均 FAIL 退 1 并给出安装或启动命令，不会静默跳过 |
 | `make verify` | lint+typecheck+test 全量 | 宣称完成前、归档前、合并前 | 全绿，输出作为验收证据 |
 | `make changes` | 列出在途 openspec 变更 | 会话引导阶段 | change id 列表 |
 | `openspec validate <id>`（可选 CLI） | 校验变更文档结构 | propose 之后、apply 之前 | 结构合法 |
@@ -28,4 +31,8 @@ AI 助手只运行下表中的命令。需要新能力时：先在本表登记�
 - 任何 target 都必须在**非交互**模式下可运行（AI 无法回答提问）。
 - 失败输出必须可行动：指明失败位置与建议动作。
 - 新增命令的判定标准：会被流程用到（写进了某个技能、spec 或文档），而不是"顺手有用"。
-- `dev-*` 是常驻进程：前台跑用终端，自动化流程用后台启动并轮询端口就绪后再做下一步。
+- `dev-backend`/`dev-frontend` 是前台常驻进程：自动化流程用 `make dev-up`（它已负责后台化、轮询就绪、记录 pid），
+  不要自己 `&` 起前台 target；`dev-up` 起的两端一律用 `make dev-down` 收，别用 `kill -9` 绕过归属校验。
+- 启停类脚本的运行态在 `<repo>/.run/`（pid / 日志 / `state.env`，已 gitignore）。日志是排查现场，`dev-down` 不清。
+- `make e2e` 只跑用例、不起服务：它刻意不自建一份 next（同时存在两份会让端口归属混乱、`dev-down` 认不到自己该停谁）。
+  产物报告在 `.run/playwright-report/`、trace/截图在 `.run/playwright-artifacts/`，随 `.run/` 一起被忽略。

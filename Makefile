@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help setup doctor healthcheck lint format typecheck test test-unit test-integration build dev-backend dev-frontend verify changes
+.PHONY: help setup doctor healthcheck lint format typecheck test test-unit test-integration build dev-backend dev-frontend dev-up dev-down e2e verify changes
 
 help: ## 列出所有可用命令
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -53,6 +53,18 @@ dev-backend: ## 启动 Spring Boot（http://localhost:8080，Ctrl-C 停止）
 dev-frontend: ## 启动 Next.js dev server（http://localhost:3000，/api 经薄 BFF 转发 8080）
 	@cd frontend && npm run dev
 
+# dev-up/dev-down：后台一键启停（幂等、可重复执行）。额外参数用 ARGS 传，例如 make dev-down ARGS=--force
+dev-up: ## 一键后台启动前后端（幂等；pid/日志在 .run/；停止用 make dev-down）
+	@bash scripts/dev-up.sh $(ARGS)
+
+dev-down: ## 一键关闭 dev-up 拉起的前后端（幂等；只停本脚本记录过的进程，端口未释放会明确报错）
+	@bash scripts/dev-down.sh $(ARGS)
+
+e2e: ## 跑前端 E2E（Playwright；基址/模式取自 .run/state.env，需先 make dev-up；服务不由本 target 起停）
+	@bash scripts/e2e.sh $(ARGS)
+
+# verify 刻意不含 e2e：E2E 要有一个正在监听的前端，而 verify 的设计前提是可在全新工作树裸跑
+# （无服务、无浏览器）。要连 E2E 一起验：make build && make dev-up ARGS=--build && make e2e。
 verify: lint typecheck test ## 完整验证：收尾/归档前必须通过（见 harness/feedback-loops.md）
 
 changes: ## 列出在途 openspec 变更
