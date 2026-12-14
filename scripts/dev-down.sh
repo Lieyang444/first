@@ -14,6 +14,8 @@
 #   -h, --help  显示本用法
 # 环境变量：BACKEND_PORT / FRONTEND_PORT / DEVRUN_ROOT / DEVRUN_STATE_DIR /
 #           DEVRUN_STOP_GRACE（TERM 宽限秒，默认 10）/ DEVRUN_PROBE（测试注入端口探测）
+#   不给端口时默认取 .run/state.env 里 dev-up 记下的真实端口，所以 make dev-up ARGS="--frontend-port 3100"
+#   之后直接 make dev-down 就能停对，不需要重复传端口（显式环境变量仍可覆盖，用于手工收尾别处的残留）。
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEVRUN_ROOT="${DEVRUN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
@@ -39,6 +41,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 devrun_init dev-down
+# 端口取自 dev-up 记下的真实端口（除非本次显式给了环境变量）：服务可以起在非默认端口上，
+# 拿默认端口去复核会一边漏停服务、一边打印"端口已释放"。详见 devrun-common.sh 的 ports_from_state。
+ports_from_state
 
 # 兜底：只在 --force 下使用，按端口反查持有者。拿不到 PID 就明确失败，绝不"大概 kill 一下"。
 kill_by_port() { # kill_by_port <名称> <端口>
@@ -110,14 +115,15 @@ RC=0
 stop_service "前端" "$FRONTEND_PID_FILE" "$FRONTEND_MARKER_FILE" "$FRONTEND_MARKER_DEFAULT" "$FRONTEND_PORT" "$FRONTEND_DIR" || RC=1
 stop_service "后端" "$BACKEND_PID_FILE"  "$BACKEND_MARKER_FILE"  "$BACKEND_MARKER_DEFAULT"  "$BACKEND_PORT"  "$BACKEND_DIR"  || RC=1
 
-# 两个 pid 记录都没了才算"全部停止"，此时才清 state.env；有一边没停干净就把状态留着，方便下次复核。
-if [ ! -f "$BACKEND_PID_FILE" ] && [ ! -f "$FRONTEND_PID_FILE" ]; then
+# 两个 pid 记录都没了、且没有任何一边停失败，才算"全部停止"，此时才清 state.env。
+# RC 必须参与判定：stale 分支会自己删 pid 文件，于是"端口仍被占用而失败"也会满足"两个 pid 文件都没了"，
+# 那时把 state.env 一起删掉，就等于抹掉真实端口的记录——下一轮 dev-down 退回默认 3000 复核，
+# 把同一个谎报成功再演一遍，而人已经查过一次、不会再查。留着状态才谈得上"方便下次复核"。
+if [ ! -f "$BACKEND_PID_FILE" ] && [ ! -f "$FRONTEND_PID_FILE" ] && [ "$RC" = 0 ]; then
   clear_run_state
-  if [ "$RC" = 0 ]; then
-    printf '%s ----\n' "$DEVRUN_TAG"
-    ok "已全部停止，状态已清理（$RUN_DIR）；日志保留：$(basename "$BACKEND_LOG") / $(basename "$FRONTEND_LOG")"
-    printf '%s 数据说明：后端内嵌 H2 内存库随进程退出销毁，下次 make dev-up 会按 dev profile 重新灌 scripts/seed_homepage.sql\n' "$DEVRUN_TAG"
-    if [ "$DEVRUN_WARNS" -gt 0 ]; then printf '%s 另有 %s 条 WARN，均不阻塞关闭\n' "$DEVRUN_TAG" "$DEVRUN_WARNS"; fi
-  fi
+  printf '%s ----\n' "$DEVRUN_TAG"
+  ok "已全部停止，状态已清理（$RUN_DIR）；日志保留：$(basename "$BACKEND_LOG") / $(basename "$FRONTEND_LOG")"
+  printf '%s 数据说明：后端内嵌 H2 内存库随进程退出销毁，下次 make dev-up 会按 dev profile 重新灌 scripts/seed_homepage.sql\n' "$DEVRUN_TAG"
+  if [ "$DEVRUN_WARNS" -gt 0 ]; then printf '%s 另有 %s 条 WARN，均不阻塞关闭\n' "$DEVRUN_TAG" "$DEVRUN_WARNS"; fi
 fi
 exit "$RC"

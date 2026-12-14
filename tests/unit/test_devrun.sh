@@ -171,5 +171,47 @@ report "T18 --frontend-url 探活失败即止且给出可行动提示" $?
 ! { grep -vE '^[[:space:]]*#' "$ROOT/scripts/dev-up.sh" | grep -q 'setsid'; }
 report "T19 dev-up 不引入 setsid（撤掉理由：跨不过 namespace 回收，只让 pid 记录变脆）" $?
 
+# T20（回归）：dev-down 查的端口必须是 dev-up 记在 state.env 里的真实端口。
+# 曾经 dev-down 只认环境变量与默认值，而 dev-up 支持 --frontend-port：服务不在 3000 时，
+# stale 分支按 3000 反查必然认不回，脚本一边把服务留在原地跑着、一边打印"端口 3000 已释放"
+# 和"已全部停止"。手法：探测脚本按端口分流（只有记录端口报占用），于是"输出里出现的端口"
+# 就是它实际查过的端口；全程不碰真实端口、不 sleep。
+FIX="$(fixture)"
+cat > "$FIX/probe_by_port" <<'PROBE'
+#!/usr/bin/env bash
+if [ "$1" = "${BUSY_PORT:-}" ]; then printf '监听者：users:(("x",pid=99999))\n'; exit 1; fi
+exit 0
+PROBE
+chmod +x "$FIX/probe_by_port"
+printf 'BACKEND_PORT=59821\nFRONTEND_PORT=59822\n' > "$FIX/state.env"
+echo 999999 > "$FIX/backend.pid"; echo 999998 > "$FIX/frontend.pid"
+out="$(BUSY_PORT=59822 DEVRUN_STATE_DIR="$FIX" DEVRUN_PROBE="$FIX/probe_by_port" bash "$DOWN" 2>&1)"; code=$?
+[ $code -eq 1 ] && printf '%s' "$out" | grep -q '端口 59822 仍被占用' && ! printf '%s' "$out" | grep -q '端口 3000'
+report "T20 dev-down 按 state.env 记录的端口复核（不查默认 3000）" $?
+
+# T21：端口对齐后正常路径要报对端口——两句话都出现记录端口、都不出现默认端口，才算没有谎报。
+echo 999999 > "$FIX/backend.pid"; echo 999998 > "$FIX/frontend.pid"
+out="$(DEVRUN_STATE_DIR="$FIX" DEVRUN_PROBE="$FIX/probe_free" bash "$DOWN" 2>&1)"; code=$?
+[ $code -eq 0 ] && printf '%s' "$out" | grep -q '端口 59821 已释放' && printf '%s' "$out" | grep -q '端口 59822 已释放' \
+  && ! printf '%s' "$out" | grep -qE '端口 (3000|8080)'
+report "T21 释放提示报的是真实端口" $?
+
+# T22（优先级）：本次显式给的环境变量必须赢过 state.env，否则人就无法手工收尾另一台端口上的残留。
+# 记录端口 59822 故意设为"占用"：若 state.env 仍赢，dev-down 会失败；显式值赢则它查 59831（空闲）退 0。
+echo 999999 > "$FIX/backend.pid"; echo 999998 > "$FIX/frontend.pid"
+out="$(BUSY_PORT=59822 FRONTEND_PORT=59831 BACKEND_PORT=59832 \
+       DEVRUN_STATE_DIR="$FIX" DEVRUN_PROBE="$FIX/probe_by_port" bash "$DOWN" 2>&1)"; code=$?
+[ $code -eq 0 ] && ! printf '%s' "$out" | grep -q '59822'
+report "T22 显式环境变量端口优先于 state.env 的记录值" $?
+
+# T23（回归）：停不干净时 state.env 必须留着。曾经清理条件只看"两个 pid 文件都不在了"，
+# 而 stale 分支自己就会删 pid 文件 —— 端口仍被占用而失败的那一轮，会把真实端口记录一起删掉，
+# 下一轮 dev-down 退回默认端口复核，把同一个谎报成功再演一遍。
+FIX3="$(fixture)"; printf 'BACKEND_PORT=59841\nFRONTEND_PORT=59842\n' > "$FIX3/state.env"
+echo 999999 > "$FIX3/backend.pid"; echo 999998 > "$FIX3/frontend.pid"
+out="$(BUSY_PORT=59841 DEVRUN_STATE_DIR="$FIX3" DEVRUN_PROBE="$FIX/probe_by_port" bash "$DOWN" 2>&1)"; code=$?
+[ $code -eq 1 ] && [ -f "$FIX3/state.env" ] && grep -q 'FRONTEND_PORT=59842' "$FIX3/state.env"
+report "T23 停止失败时保留 state.env（真实端口不能跟着一起丢）" $?
+
 echo "test_devrun: $pass passed, $fail failed"
 [ "$fail" -eq 0 ] || exit 1

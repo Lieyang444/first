@@ -19,7 +19,7 @@ AI 助手只运行下表中的命令。需要新能力时：先在本表登记�
 | `make dev-backend` | 前台运行 Spring Boot（:8080） | 联调；后台执行时用 `&` 或 tmux | Started Application 日志 |
 | `make dev-frontend` | 前台运行 Next.js dev server（:3000，/api 经薄 BFF 转发 8080） | 联调 | ready + Local: URL |
 | `make dev-up` | 一键后台启动前后端（幂等；自动注入 `APP_ORIGIN`/`BACKEND_URL`；后端缺 jar 时回退离线 classpath 直跑） | 需要常驻两端做端到端证据时；重复执行=健康检查，不会重复拉起 | `[dev-up] OK` 逐行 + 两个 URL 与日志路径；端口被陌生进程占用则 FAIL 退 1（绝不代杀） |
-| `make dev-down` | 一键关闭 `make dev-up` 拉起的前后端（幂等；TERM 优雅退出，超时才 KILL，随后复核端口已释放） | 联调结束、交还端口时；可重复执行 | `[dev-down] OK` 已释放/已清理，或"未在运行"；退 0。端口仍被占用退 1，需 `ARGS=--force` 才处理非本脚本记录的进程 |
+| `make dev-down` | 一键关闭 `make dev-up` 拉起的前后端（幂等；TERM 优雅退出，超时才 KILL，随后复核端口已释放；端口默认取 `.run/state.env` 里 `dev-up` 实绑的端口，故换过端口也无需重复传参） | 联调结束、交还端口时；可重复执行 | `[dev-down] OK` 已释放/已清理，或"未在运行"；退 0。端口仍被占用退 1（此时 `state.env` 保留，真实端口不丢），需 `ARGS=--force` 才处理非本脚本记录的进程 |
 | `make e2e` | 跑前端 Playwright E2E（`frontend/tests/e2e/`；基址与"生产/开发"模式自动取自 `.run/state.env`，故换端口后无需重复传参；不负责起停服务） | 改了首页 Hero/顶栏等运行态行为、或归档变更前需要运行态证据时。生产判据需先 `make build && make dev-up ARGS=--build` | `Running N tests` + 全 passed；跳过项会写明原因。服务没起来/缺 `@playwright/test`/缺 chromium 均 FAIL 退 1 并给出安装或启动命令，不会静默跳过 |
 | `make verify` | lint+typecheck+test 全量 | 宣称完成前、归档前、合并前 | 全绿，输出作为验收证据 |
 | `make changes` | 列出在途 openspec 变更 | 会话引导阶段 | change id 列表 |

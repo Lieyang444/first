@@ -13,6 +13,8 @@
 - `healthcheck.sh` — 结构 + 命令面 + 在途变更四件套探针（`make healthcheck`）。
 - `dev-up.sh` — 一键后台启动前后端（`make dev-up`；额外参数走 `ARGS`，如 `ARGS="--backend-port 8081"`）。
 - `dev-down.sh` — 一键关闭 `dev-up.sh` 拉起的前后端（`make dev-down`；只在 `ARGS=--force` 时才处理非本脚本记录的占用进程）。
+  端口默认取自 `.run/state.env` 里 `dev-up` 实际绑定的值，所以 `ARGS="--frontend-port 3100"` 起的服务，直接 `make dev-down` 就停得对；
+  显式的 `FRONTEND_PORT=…` 环境变量优先于记录值（用于手工收尾另一台端口上的残留）。优先级写在 `devrun-common.sh` 的 `ports_from_state`。
 - `e2e.sh` — 前端 Playwright E2E 入口（`make e2e`；基址与生产/开发模式取自 `.run/state.env`，只跑用例，不起停服务）。
 - `devrun-common.sh` — 上面三个脚本的共享层（端口探测、PID 归属校验、就绪轮询、状态读写），**只被 source，无 target**。
 - `seed_homepage.sql` — 首页榜单种子数据，由后端 `dev` profile 通过 `spring.sql.init.data-locations` 灌入。

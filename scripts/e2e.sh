@@ -45,7 +45,7 @@ if [ -n "$BASE" ]; then
   warn "使用显式基址 $BASE，跳过 .run/state.env 推断"
 elif [ -f "$STATE_FILE" ]; then
   FROM_STATE=1
-  FRONTEND_PORT="$(state_get FRONTEND_PORT "$FRONTEND_PORT")"
+  ports_from_state   # 与 dev-down 同一套端口来源（显式环境变量 > state.env > 默认），不另写一份
   BASE="http://127.0.0.1:$FRONTEND_PORT"
 else
   die "没有 $STATE_FILE，无从确定被测服务地址。先 make dev-up（要跑生产判据：make build && make dev-up ARGS=\"--build\"），或用 --frontend-url 指向已在跑的服务"

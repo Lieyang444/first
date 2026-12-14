@@ -45,6 +45,10 @@ BACKEND_DIR="$ROOT/backend"
 FRONTEND_DIR="$ROOT/frontend"
 
 # 端口默认值：与 application.yml 的 server.port 和 .env.local.example 的 APP_ORIGIN 保持一致。
+# 赋默认值之前先记下"调用方本次有没有显式给端口"：赋完值就无从区分 3000 是人指定的还是兜底来的，
+# 而 ports_from_state 要靠这个信息决定 state.env 能不能覆盖它（显式指令必须赢过上一轮的记忆）。
+BACKEND_PORT_EXPLICIT="${BACKEND_PORT:-}"
+FRONTEND_PORT_EXPLICIT="${FRONTEND_PORT:-}"
 BACKEND_PORT="${BACKEND_PORT:-8080}"
 FRONTEND_PORT="${FRONTEND_PORT:-3000}"
 BACKEND_PID_FILE="$RUN_DIR/backend.pid"
@@ -244,6 +248,17 @@ state_get() { # state_get <键> <缺省值>
   local v=""
   if [ -s "$STATE_FILE" ]; then v="$(grep -m1 "^$1=" "$STATE_FILE" 2>/dev/null | cut -d= -f2- || true)"; fi
   if [ -n "$v" ]; then printf '%s' "$v"; else printf '%s' "$2"; fi
+}
+
+# 把端口对齐到 dev-up 实际绑定的端口，优先级写死：本次显式给的环境变量 > state.env 记的真实端口 > 默认值。
+# dev-down 必须调它。dev-up 支持 --frontend-port，服务可以完全不在 3000；曾经 dev-down 只看默认端口，
+# 于是自定义端口下 stale 分支按 3000 反查必然认不回，脚本一边把服务留在原地跑着、
+# 一边打印"端口 3000 已释放"和"已全部停止"——谎报成功比报错坏，因为人不会再查第二遍。
+# dev-up 刻意不调：它是端口的决定者，若也继承上一轮的值，人就换不了端口了。
+ports_from_state() {
+  [ -f "$STATE_FILE" ] || return 0
+  if [ -z "$BACKEND_PORT_EXPLICIT" ];  then BACKEND_PORT="$(state_get BACKEND_PORT "$BACKEND_PORT")"; fi
+  if [ -z "$FRONTEND_PORT_EXPLICIT" ]; then FRONTEND_PORT="$(state_get FRONTEND_PORT "$FRONTEND_PORT")"; fi
 }
 
 # 只删状态文件，不动日志：日志是排查现场，清掉就等于把证据扔了。
