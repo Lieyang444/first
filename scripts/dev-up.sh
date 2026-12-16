@@ -24,6 +24,17 @@ DEVRUN_ROOT="${DEVRUN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 . "$SCRIPT_DIR/devrun-common.sh"
 # 缺省灌 dev profile（首页榜单要有种子数据）；显式 --profile '' 或外部环境变量可关掉。
 SPRING_PROFILE="${SPRING_PROFILE-dev}"
+# 本地凭据：仓库根 .env 存在就整体导出（Spring Boot 不读 .env 文件，只能在这里注入）。
+# 这是凭据进进程的唯一入口——入库文件里只有 ${SPRING_DATASOURCE_*} 占位符，没有口令字面量。
+# 外部环境变量优先：.env 只补位，不覆盖调用方显式给出的值。
+if [ -f "$DEVRUN_ROOT/.env" ]; then
+  while IFS= read -r _kv; do
+    case "$_kv" in ''|'#'*) continue ;; esac
+    _k="${_kv%%=*}"
+    if [ -z "${!_k:-}" ]; then export "$_kv"; fi
+  done < "$DEVRUN_ROOT/.env"
+  unset _kv _k
+fi
 
 usage() {
   cat <<'USAGE'
@@ -84,8 +95,37 @@ require_port_free() { # require_port_free <名称> <端口>
   return 0
 }
 
+# boot jar 里的 BOOT-INF/classes/application.yml 是"打包那一刻"的副本：改了
+# backend/src/main/resources/application.yml 却不重新 make build，跑起来读到的仍是旧配置，
+# 而启动日志看起来完全正常 —— 这种"配置怎么没生效"最难自查，所以选 jar 前先比一次内容。
+# 判据只能是内容比对：Maven 可重现构建把 jar 条目时间统一归零成 02-01 00:00，
+# 拿 mtime 比源码必然得出相反结论（实测）。比较全程离线，不联网、不重建。
+# 覆盖面仅限这一个配置文件：它不判断 Java 代码是否陈旧（那需要构建指纹，已列 Out of Scope），
+# 所以文案只说"内嵌配置"，不写成"构建物过时"。
+warn_if_jar_config_stale() { # warn_if_jar_config_stale <jar>；任何取不到内容的情况都降级跳过，绝不让 dev-up 失败
+  local jar="$1" src="$BACKEND_DIR/src/main/resources/application.yml" tmp
+  [ -f "$src" ] || return 0
+  if ! command -v unzip >/dev/null 2>&1; then
+    warn "本机缺 unzip，跳过 boot jar 内嵌配置新鲜度检查（配置改动后请自行确认已 make build）"
+    return 0
+  fi
+  tmp="$(mktemp 2>/dev/null)" || return 0
+  # 必须落临时文件再 cmp：用 $(unzip -p) 会吃掉结尾换行，内容一致也会被判成不一致（噪声 WARN）。
+  if ! unzip -p "$jar" BOOT-INF/classes/application.yml > "$tmp" 2>/dev/null; then
+    rm -f "$tmp"
+    warn "boot jar 里读不到 BOOT-INF/classes/application.yml（不是 boot jar？），跳过内嵌配置新鲜度检查"
+    return 0
+  fi
+  if cmp -s "$tmp" "$src"; then rm -f "$tmp"; return 0; fi
+  rm -f "$tmp"
+  warn "boot jar 内嵌配置落后于源码：jar 里的 BOOT-INF/classes/application.yml 与 backend/src/main/resources/application.yml 不一致，配置改动不会生效，先 make build 再重启"
+  printf '%s       说明：本检查只比对该配置文件，不判断 Java 代码是否陈旧\n' "$DEVRUN_TAG"
+  return 0
+}
+
 # 后端启动命令解析：boot jar 优先（自带依赖，最接近生产），退化到离线 classpath 直跑。
-# 不用 `mvn spring-boot:run`：该插件在本沙箱需联网解析而不可用（见 application-dev.yml 注释）。
+# 不用 `mvn spring-boot:run`：jar 自带依赖、最接近生产，classpath 直跑也省掉每次 Maven 进程重新解析
+# （该插件 MUST 带 -o，否则联网解析在无网络环境直接失败，见 application-dev.yml 注释）。
 resolve_backend() {
   local jar="" cpfile="$BACKEND_DIR/target/classpath.txt"
   if [ -n "${BACKEND_JAR:-}" ]; then
@@ -98,6 +138,7 @@ resolve_backend() {
     BACKEND_MODE="jar"; BACKEND_MARKER="$(basename "$jar")"
     BACKEND_CMD=(java -jar "$jar")
     ok "后端启动方式：boot jar（$BACKEND_MARKER）"
+    warn_if_jar_config_stale "$jar"
     return 0
   fi
   if [ ! -d "$BACKEND_DIR/target/classes" ]; then

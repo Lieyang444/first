@@ -213,5 +213,91 @@ out="$(BUSY_PORT=59841 DEVRUN_STATE_DIR="$FIX3" DEVRUN_PROBE="$FIX/probe_by_port
 [ $code -eq 1 ] && [ -f "$FIX3/state.env" ] && grep -q 'FRONTEND_PORT=59842' "$FIX3/state.env"
 report "T23 停止失败时保留 state.env（真实端口不能跟着一起丢）" $?
 
+# ---- fix-dev-script-false-signals：谎报成功与陈旧构建物（TDD 先红后绿）----
+
+# T24（谎报回归）：没有 pid 记录 ≠ 端口空闲。曾经 stopped 分支直接报"未在运行"并退 0、
+# 全程不复核端口，于是上一轮 dev-up 中途失败或 pid 文件被清过的时候，服务还在监听
+# 却被宣布"已全部停止"。报错会让人停下，谎报成功会让人带着假前提继续走。
+FIX="$(fixture)"; out="$(run_down "$FIX/probe_busy")"; code=$?
+[ $code -ne 0 ] && ! printf '%s' "$out" | grep -q '已全部停止' && printf '%s' "$out" | grep -q '仍被占用' \
+  && ! printf '%s' "$out" | grep -q '未在运行'
+report "T24 无 pid 记录但端口被占时不得宣布已停止" $?
+
+# T25（谎报的第二步）：第一次失败已经把 pid 文件清掉了，第二次若因"无状态记录"就退 0，
+# 同一个谎报会被洗成成功 —— 而人已经查过一次，不会再查。
+FIX="$(fixture)"; run_down "$FIX/probe_busy" >/dev/null 2>&1; c1=$?
+out="$(run_down "$FIX/probe_busy")"; c2=$?
+[ "$c1" -ne 0 ] && [ "$c2" -ne 0 ] && ! printf '%s' "$out" | grep -q '已全部停止'
+report "T25 端口未释放时重复执行不会把谎报洗成成功" $?
+
+# T26（句柄不得销毁）：端口仍被占而归属又认不回时，pid 文件是唯一还能安全定位那批进程的
+# 句柄（安全边界要求只终止本脚本记过 PID 且命令行命中特征的进程，所以不能按端口盲杀）。
+# 删掉它 = 只剩 --force 这条可能误杀他人服务的兜底。端口空闲时才按残留清理（T4 覆盖）。
+FIX="$(fixture)"; echo 999999 > "$FIX/backend.pid"; echo 999998 > "$FIX/frontend.pid"
+out="$(run_down "$FIX/probe_busy")"; code=$?
+[ $code -eq 1 ] && [ -f "$FIX/backend.pid" ] && [ -f "$FIX/frontend.pid" ]
+report "T26 端口被占期间保留 pid 句柄（认不回也不删）" $?
+
+# T27（幂等仍要成立）：端口确实空闲时，无 pid 记录就是真的没在跑 —— 退 0、报未在运行、
+# 不得因为"补了端口复核"就把正常的重复执行变成失败（防把修复做成过度报错）。
+FIX="$(fixture)"; out="$(run_down "$FIX/probe_free")"; code=$?
+[ $code -eq 0 ] && printf '%s' "$out" | grep -q '未在运行' && printf '%s' "$out" | grep -q '已全部停止'
+report "T27 端口空闲时幂等口径不变（未在运行且退 0）" $?
+
+# jar 新鲜度：判据只能是内容比对 —— Maven 可重现构建把 jar 条目时间归零成 02-01 00:00，
+# mtime 比较必然得出相反结论（实测）。构造真 zip 需 zip 命令；不可解析的 jar 必须降级跳过
+# 而非失败（启停脚本的可用性优先于检查完备性），该路径由 T11/T13/T14 的空 fake.jar 覆盖。
+
+# T28（配置漂移要出声）：jar 内嵌 application.yml 与源码不一致 → WARN 点名"内嵌配置"落后
+# 并建议 make build，但 MUST NOT 阻止启动（选择策略不变，只补可观测性）。
+# 桩局限：DEVRUN_READY_TIMEOUT=0 让就绪等待走失败分支，前端桩必然"中途退出"使 dev-up 整体退 1
+# （T11/T14 因此都不断言退出码）。故这里用"后端 args 与 pid 已生成"证明启动未被拦截。
+FIX="$(fixture)"; mkdir -p "$FIX/bin" "$FIX/cfg/BOOT-INF/classes"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "$JAVA_ARGS_FILE"\n' > "$FIX/bin/java"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "$NPX_ARGS_FILE"\nexit 0\n' > "$FIX/bin/npx"
+chmod +x "$FIX/bin/java" "$FIX/bin/npx"
+printf 'spring:\n  datasource:\n    url: jdbc:h2:mem:stale\n' > "$FIX/cfg/BOOT-INF/classes/application.yml"
+( cd "$FIX/cfg" && zip -qr "$FIX/stale.jar" BOOT-INF )
+out="$(JAVA_ARGS_FILE="$FIX/be.args" NPX_ARGS_FILE="$FIX/fe.args" BACKEND_JAR="$FIX/stale.jar" \
+       PATH="$FIX/bin:$PATH" DEVRUN_STATE_DIR="$FIX" DEVRUN_READY_TIMEOUT=0 DEVRUN_PROBE="$FIX/probe_free" \
+       BACKEND_PORT=59801 FRONTEND_PORT=59802 bash "$UP" 2>&1)"
+printf '%s' "$out" | grep -q '内嵌配置' && [ -f "$FIX/be.args" ] && [ -f "$FIX/backend.pid" ]
+report "T28 jar 内嵌配置落后于源码时 WARN 且仍启动" $?
+
+# T29（不得误报）：jar 内嵌配置与源码逐字节一致时不得出现该 WARN —— 否则每次 dev-up 都喊，
+# WARN 会退化成噪声，真正漂移时没人再看。
+FIX="$(fixture)"; mkdir -p "$FIX/bin" "$FIX/cfg/BOOT-INF/classes"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "$JAVA_ARGS_FILE"\n' > "$FIX/bin/java"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "$NPX_ARGS_FILE"\nexit 0\n' > "$FIX/bin/npx"
+chmod +x "$FIX/bin/java" "$FIX/bin/npx"
+cp "$ROOT/backend/src/main/resources/application.yml" "$FIX/cfg/BOOT-INF/classes/application.yml"
+( cd "$FIX/cfg" && zip -qr "$FIX/fresh.jar" BOOT-INF )
+out="$(JAVA_ARGS_FILE="$FIX/be.args" NPX_ARGS_FILE="$FIX/fe.args" BACKEND_JAR="$FIX/fresh.jar" \
+       PATH="$FIX/bin:$PATH" DEVRUN_STATE_DIR="$FIX" DEVRUN_READY_TIMEOUT=0 DEVRUN_PROBE="$FIX/probe_free" \
+       BACKEND_PORT=59801 FRONTEND_PORT=59802 bash "$UP" 2>&1)"
+[ -f "$FIX/be.args" ] && ! printf '%s' "$out" | grep -q '内嵌配置'
+report "T29 配置一致时不产生该 WARN（避免噪声化）" $?
+
+# T30（判据限定）：WARN 文案 MUST 限定在"配置"漂移，MUST NOT 暗示能检出 Java 代码陈旧 ——
+# 内容比对只覆盖 application.yml，代码漂移需要构建指纹（已列 Out of Scope）。
+grep -qrE '构建物可能过时|jar 可能过时|构建物落后于源码[^，。]' "$ROOT/scripts/" \
+  && report "T30 WARN 文案不得暗示覆盖代码漂移" 1 || report "T30 WARN 文案不得暗示覆盖代码漂移" 0
+
+# T31（unknown 不猜，与 dev-up 对称）：本机缺 ss/lsof 时端口状态是「不可知」，不是「空闲」。
+# 同一份探测不确定性，T6 里 dev-up 宁可拒绝启动退 1，dev-down 就不能宣布"已全部停止"退 0 ——
+# 宽松的一侧恰好落在"声称已停止"这边，等于把测不出来的东西当成停成功了（规格主文禁止）。
+FIX="$(fixture)"; out="$(run_down "$FIX/probe_unknown")"; code=$?
+[ $code -ne 0 ] && ! printf '%s' "$out" | grep -q '已全部停止' && printf '%s' "$out" | grep -q '无法确认' \
+  && ! printf '%s' "$out" | grep -qE '已释放|未在运行'
+report "T31 端口无法探测时不宣布全部停止且退非 0" $?
+
+# T32（句柄去留的判据是"确认空闲"）：端口状态不可知时也不得清掉陈旧 pid 记录 ——
+# 清了之后下一轮既复核不了端口、也没有 pid 可查，只剩按端口盲杀这一条误杀他人的路。
+FIX="$(fixture)"; echo 999999 > "$FIX/backend.pid"; echo 999998 > "$FIX/frontend.pid"
+out="$(run_down "$FIX/probe_unknown")"; code=$?
+[ $code -ne 0 ] && [ -f "$FIX/backend.pid" ] && [ -f "$FIX/frontend.pid" ] \
+  && ! printf '%s' "$out" | grep -q '已全部停止'
+report "T32 端口无法探测时保留陈旧 pid 句柄" $?
+
 echo "test_devrun: $pass passed, $fail failed"
 [ "$fail" -eq 0 ] || exit 1

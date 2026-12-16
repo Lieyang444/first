@@ -231,8 +231,8 @@ wait_ready() { # wait_ready <名称> <pid> <url> <日志>
 }
 
 # ---- 状态记录 ----
-# 这里"保存状态"只到"记下本次启停参数"为止：后端跑内嵌 H2 内存库，JVM 退出即数据销毁，
-# 没有需要落盘或导出的持久状态；重启后由 dev profile 重新灌 ../scripts/seed_homepage.sql。
+# 这里"保存状态"只到"记下本次启停参数"为止：dev profile 连真实 MySQL（不再是内嵌 H2），数据本来就在
+# 库服务器上，没有应用侧需要落盘或导出的持久状态；每次启动再由 dev profile 重灌 ../scripts/seed_homepage.sql。
 save_state() {
   { printf 'BACKEND_PORT=%s\n' "$BACKEND_PORT"
     printf 'FRONTEND_PORT=%s\n' "$FRONTEND_PORT"

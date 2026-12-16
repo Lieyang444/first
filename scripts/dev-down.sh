@@ -3,9 +3,13 @@
 #
 # 清理动作（严格按序，每步可核对）：按 pid 文件定位进程 → 复核命令行归属（防 PID 复用）→
 #   TERM 优雅退出（宽限默认 10s，超时才 KILL）→ 复核端口已释放 → 删 pid/marker/state（日志保留作现场）。
-# 关于"保存状态"：后端跑内嵌 H2 内存库，数据随 JVM 退出销毁，没有需要落盘或导出的状态；
-#   下次 make dev-up 由 dev profile 重新灌 scripts/seed_homepage.sql。因此关闭前不做 dump，也不丢手工数据。
-# 幂等口径：没有任何状态记录 → 报"未在运行"并退 0；进程已不在但 pid 文件还留着 → 清状态后退 0。重复执行安全。
+# 关于"保存状态"：dev profile 现在连的是**真实 MySQL**（数据源迁移后不再是内嵌 H2），数据本就落在
+#   库服务器上、不随 JVM 退出消失，所以关闭前不需要 dump。但要清楚另一面：手工造的数据会**留在库里**，
+#   而下次 make dev-up 由 dev profile 重灌 scripts/seed_homepage.sql（该脚本按 9xxx/8xxx/7xxx 保留主键
+#   区间先 DELETE 再 INSERT，只覆盖种子自己占用的行，不会清掉你手工插入的业务行）。
+# 幂等口径：判据是"目标端口空闲"，不是"有没有状态记录"——无状态记录**且端口空闲** → 报"未在运行"并退 0；
+#   进程已不在但 pid 文件还留着、端口已空 → 清状态后退 0；端口仍被占 → 一律退非 0，并把还能安全定位
+#   进程的 pid 句柄留着给下一轮。重复执行因此安全，但不会把"其实没停成"洗成"成功"。
 # 安全边界：只终止"本脚本记过 PID 且命令行命中项目特征"的进程。若端口仍被陌生进程占用，默认报错退 1，
 #   要连它一起停必须显式 --force——宁可停下让人确认，也不误杀同事的服务。
 #
@@ -62,7 +66,8 @@ kill_by_port() { # kill_by_port <名称> <端口>
   return 1
 }
 
-# 单个服务的停止：running 才动进程，stale 只清状态，stopped 直接放过——这三条分支就是幂等的全部来源。
+# 单个服务的停止：running 才动进程，stale 只按"端口归属 + 工作目录"认回自己的进程，stopped 不动进程；
+# 三条分支之后一律走端口复核来定性——"算不算停成功"由端口是否空闲决定，不由"有没有状态记录"决定。
 stop_service() { # stop_service <名称> <pid文件> <marker文件> <默认特征> <端口> <本项目目录>
   local name="$1" pidfile="$2" markerfile="$3" defmarker="$4" port="$5" srvdir="$6"
   local marker pid st ours ret=0 msg=""
@@ -72,9 +77,9 @@ stop_service() { # stop_service <名称> <pid文件> <marker文件> <默认特�
   case "$st" in
     stopped)
       # 没有 pid 记录 ≠ 端口空闲：上一轮 dev-up 中途失败、或 pid 文件被清过，服务可能仍在监听。
-      # 无凭据就擅杀陌生进程不可接受，所以这条兜底只在 --force 下走端口反查；否则维持原口径。
-      if [ "$FORCE" != 1 ]; then ok "$name 未在运行（没有 pid 记录）"; return 0; fi
-      warn "$name 没有 pid 记录，但按 --force 继续复核端口 $port" ;;
+      # 所以这条分支不自己下结论，一律走下面的端口复核；"未在运行"由复核确认端口空闲后才说。
+      # 无凭据就擅杀陌生进程不可接受，端口反查仍只在 --force 下做。
+      : ;;
     stale)
       # pid 记录失效有两种情形：进程真没了；或者启动器（npx / npm exec / 包装 shell）自己退出，
       # 把真服务进程孤儿化了——后者端口仍被本项目进程占着，此时按 pid 不敢动（PID 可能已被复用），
@@ -86,25 +91,45 @@ stop_service() { # stop_service <名称> <pid文件> <marker文件> <默认特�
       else
         warn "$name 的 pid 记录对不上本项目进程（进程已退出或 PID 已被复用），只清理状态、不动任何进程"
       fi
-      rm -f "$pidfile" "$markerfile" ;;
+      # 状态文件留给端口复核后再决定：端口还被人占着就把 pid 一起删掉，等于主动销毁
+      # 唯一还能安全定位那批进程的句柄（保留口径见下面 ret=1 分支）。
+      ;;
     running)
       printf '%s 正在停止 %s（pid %s）…\n' "$DEVRUN_TAG" "$name" "$pid"
       if stop_pid "$pid"; then ok "$name 已优雅退出（pid $pid）"
-      else warn "$name 在 ${DEVRUN_STOP_GRACE:-10}s 内未响应 TERM，已发 KILL"; fi
-      rm -f "$pidfile" "$markerfile" ;;
+      else warn "$name 在 ${DEVRUN_STOP_GRACE:-10}s 内未响应 TERM，已发 KILL"; fi ;;
   esac
-  # 端口复核：next/ Spring Boot 都可能留下子进程占端口，"进程没了"不等于"端口空了"。
+  # 端口复核同时决定两件事：本轮算不算"确实停了"，以及 pid/marker 该不该清。
+  # 三种状态都得走到这里 —— stopped 可能只是丢了记录而服务仍在监听，谎报成功就出在以前它直接退 0。
   msg="$(port_probe "$port")" || ret=$?
   case "$ret" in
-    0) ok "$name 端口 $port 已释放"; return 0 ;;
-    2) warn "$name 端口 $port 无法确认（本机缺 ss/lsof）"; return 0 ;;
+    0) if [ "$st" = stopped ]; then ok "$name 未在运行（没有 pid 记录，端口 $port 空闲）"
+       else ok "$name 端口 $port 已释放"; fi
+       rm -f "$pidfile" "$markerfile"
+       return 0 ;;
+    2) # 测不出来是"不可知"，不是"空闲"。这里必须和 dev-up 同向：同一份探测不确定性在
+       # require_port_free 里是直接拒绝启动（宁可不启动，见单测 T6），若这一侧却宣布已停并清状态，
+       # 就等于"猜不准的那一侧反而更宽松"，而宽松的一侧恰好是"声称已停止"这边。
+       fail "$name 端口 $port 无法确认（本机缺 ss/lsof），不能据此宣布已停止"
+       printf '%s       处理：装上 iproute2（ss）或 lsof 后重跑 make dev-down；本轮未清理任何状态记录\n' "$DEVRUN_TAG" >&2
+       return 1 ;;
   esac
+  # 走到这里 = 端口仍被占用，本轮没停成功，退出码必须非 0。pid/marker 只在 stale 时保留：
+  # 那时它是唯一还能安全定位那批进程的句柄（安全边界要求只终止"记过 PID 且命令行命中特征"的进程，
+  # 不能按端口盲杀），删掉它就只剩 --force 这条可能误杀同事服务的路。stopped 本就没有可信记录、
+  # running 的进程已按记录终止过，留着只会误导下一轮，所以照旧清掉。
   if [ "$FORCE" = 1 ]; then
     # kill_by_port 自己会打成功或失败的原因，这里只负责把结论变成退出码，不重复输出。
-    if kill_by_port "$name" "$port"; then return 0; fi
+    if kill_by_port "$name" "$port"; then rm -f "$pidfile" "$markerfile"; return 0; fi
     return 1
   fi
-  fail "$name 进程已停，但端口 $port 仍被占用。$msg"
+  if [ "$st" = stale ]; then
+    warn "$name 保留 pid 记录（$(basename "$pidfile")），下一轮据此继续复核端口 $port"
+  else
+    rm -f "$pidfile" "$markerfile"
+  fi
+  if [ "$st" = stopped ]; then fail "$name 没有 pid 记录，但端口 $port 仍被占用，不能算已停止。$msg"
+  else fail "$name 进程已停，但端口 $port 仍被占用。$msg"; fi
   printf '%s       处理：确认那是本项目遗留进程 → make dev-down ARGS=--force；否则先查归属（sudo ss -ltnp / fuser -n tcp %s）\n' \
          "$DEVRUN_TAG" "$port" >&2
   return 1
@@ -123,7 +148,7 @@ if [ ! -f "$BACKEND_PID_FILE" ] && [ ! -f "$FRONTEND_PID_FILE" ] && [ "$RC" = 0 
   clear_run_state
   printf '%s ----\n' "$DEVRUN_TAG"
   ok "已全部停止，状态已清理（$RUN_DIR）；日志保留：$(basename "$BACKEND_LOG") / $(basename "$FRONTEND_LOG")"
-  printf '%s 数据说明：后端内嵌 H2 内存库随进程退出销毁，下次 make dev-up 会按 dev profile 重新灌 scripts/seed_homepage.sql\n' "$DEVRUN_TAG"
+  printf '%s 数据说明：dev profile 连的是真实 MySQL，数据不随进程退出消失；下次 make dev-up 会重灌 scripts/seed_homepage.sql（只覆盖其保留主键区间的种子行，手工业务行不受影响）\n' "$DEVRUN_TAG"
   if [ "$DEVRUN_WARNS" -gt 0 ]; then printf '%s 另有 %s 条 WARN，均不阻塞关闭\n' "$DEVRUN_TAG" "$DEVRUN_WARNS"; fi
 fi
 exit "$RC"
