@@ -1,6 +1,8 @@
 # add-typed-controller-responses
 
-状态：propose（待人工批准；批准前不写产品代码）
+状态：**archived（2026-12-16）**。批准方式：人对上一轮明确列出的三项授权（git 提交、design D-5 移交裁决、归档执行与顺序）给出裁决原文「批准」，无附加限定；原文已抄进本变更 `tasks.md` 的 0.2 勾选行。按该批准，delta 经 `npx openspec archive add-typed-controller-responses -y` 合入稳态 spec、措辞按实现真值校正五处，目录迁入本归档路径。
+
+落库 sha（先子后主，均按 `AGENTS.md:49`）：backend `2aa312db34f875dbf2a0d6c9ea825b6d3585553a`（已推 `local` 与 `origin/main`，含本变更 30 个文件；`make verify` exit 0：后端 594/594、前端 26 files）；父仓实施记录 `9d60fe27a21ee53af427928d8d5715e5790f841d`（已推 `origin/main`，含 tasks 0–9.6 全勾、0.2 裁决原文、ADR-0009、architecture 与 backlog 的本变更行、会话检查点及 backend gitlink）。frontend 子模块**零提交**：本变更对前端零文件改动（20 项既有未提交改动属他人变更，未混入）。本归档提交的 sha 由提交自身生成、无法自引用，以其父提交 `9d60fe27` 为上溯锚点。
 
 ## Why
 
