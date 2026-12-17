@@ -35,6 +35,8 @@
 
 ## 6. 未提交内容与下一步
 
+> **本节两条结论已失效，保留原文作证据**：「未提交、未归档」与「下一步仍取决于人工：① 提交授权」都止于实施轮。人随后以「归档提交」放行，归档六条已走完、两个 sha 已落库，现状看 §7 与 §8。
+
 根仓改动：`scripts/dev-down.sh`、`scripts/dev-up.sh`、`tests/unit/test_devrun.sh`、`tasks/backlog.md`、本变更 `proposal.md`/`tasks.md`、本检查点；`scripts/devrun-common.sh`、`scripts/seed_homepage.sql`、`backend/src/main/resources/application-dev.yml` 延续上一轮（数据源迁移与 H2 残留文案勘误）。三个仓库暂存区均为空，**未提交、未开 PR、未归档**（沿用「先忽略，继续执行任务」的搁置裁决）。`.run/` 已被 `.gitignore` 忽略，本轮 up/down 不污染工作树。
 
 下一步仍取决于人工：① 提交授权 → 才能走本变更 §4.5 归档六条（delta 合入 `openspec/specs/toolchain/spec.md`、更新 `specs/README.md` 与 `context/architecture.md`、状态行改 archived、`git mv` 入 `archive/`、提交后 `make healthcheck` 归零）；② `backfill-add-posts-management-change` 同样卡在提交授权。环境：3000/8080 收尾时确无监听，3307 主与 3308 从按既有裁决保留运行。
@@ -51,11 +53,26 @@
 
 **顺带修正一处登记错位**：`tasks/backlog.md` 里 `warn-on-stale-backend-jar-in-dev-up` 原先被记在 `## 帖子域（add-posts-management 移交项）` 一节下，但它是 `make dev-up` 的条目，已移入 `## 本地启停脚本（make dev-up / dev-down 移交项）`，与 `dev-down-false-success-after-pid-mismatch` 并列。工作树与提交内容同步改，避免提交后留下一条"别人搬动了我条目"的假 diff。
 
-**落库 sha（本变更只动根仓，无子模块提交）**：归档提交 `<待回填>`；sha 回填提交 `<待回填>`。
+**落库 sha（按 `AGENTS.md:49`「先子后主」）**：子模块 `backend` `c0f9cdc7aac8b8ebddd866eb1d4130a00de04ee1`（只含 `src/main/resources/application-dev.yml` 那 2 行文案修正，是该子模块里唯一属于本变更的改动；`frontend` 零改动）；父仓归档提交 `2fa35e1e16c708a7706387bbd5311927c9a1d62b`（16 files，+526/−39）。**两个 sha 均未推送远端**（推送属未授权动作）。sha 回填提交 `<待回填>`。
 
-**归档后校验**：`make healthcheck` → `<待回填>`。清单第 6 条后半句「在途变更为空」本次不可满足（归档后仍有 7 个在途变更，各有未提交或待批准工作，均不归本变更处置），已按偏离登记在 `tasks.md` 4.5。
+**归档后校验**：`make healthcheck` → `0 WARN, 0 FAIL`（exit 0），在途 7 个变更全部判「四件套齐备」。清单第 6 条后半句「在途变更为空」本次不可满足（归档后仍有 7 个在途变更，各有未提交或待批准工作，均不归本变更处置），已按偏离登记在 `tasks.md` 4.5。
 
-## 8. References
+## 8. 暂停点与剩余待办（2026-12-16 人下达「先暂停一下，保存任务清单」时冻结）
+
+`fix-dev-script-false-signals` 本身**已闭环**：实施、实测、文档、归档六条、提交全部完成，`make verify` exit 0、`bash tests/unit/test_devrun.sh` 32/0、`make healthcheck` 0 WARN 0 FAIL。剩下的都不是本变更的活。
+
+按优先级，下一个会话应当做的：
+
+1. **提交本节与上面回填的 sha（唯一未提交的自有工作）**。工作树里 `tasks/sessions/2026-12-16-apply-fix-dev-script-false-signals.md` 已带 §7 的 sha 回填与本节，尚未提交；照 `eab54bd` 的先例单独走一次 `docs(openspec): 回填 …落库 sha…` 提交即可。提交范围只有这一个文件。§7 末尾那个「sha 回填提交 `<待回填>`」是自指项——那次提交写不进自己的 sha，与 `eab54bd` 的处理一致，**留着不算漏填**，可在提交说明里点一句。
+2. **`backfill-add-posts-management-change`**（`tasks/backlog.md` 帖子域）：帖子域按用户直接指令实现却没有归属变更目录，违反 `AGENTS.md:83`。它**需要一次独立的提交授权**才能补建四件套并走完归档六条；素材清单已写在该 backlog 条目里。
+3. **`wire-shell-unit-tests-into-verify`**（同文件骨架自身节）：`tests/unit/test_devrun.sh` 不在 `make verify` 覆盖面里，本变更的 T24–T32 这类谎报回归护栏改坏了也不会让闸门变红。接入前要人裁决两件事：`Makefile:37` 的「合计目标 < 60s」注释实测早已失真（本次 `styling.test.mjs` 单项 140.7s、整轮 3m15s），以及该套件含真实活进程与进程组操作、放进 CI 容器需确认无副作用。**不要擅自改 `Makefile`。**
+4. 其余 7 个在途变更各有未提交或待批准工作，归属它们自己的单元，本变更未触碰、也不应顺手触碰。
+
+**工作树现状（交接必读）**：根仓仍有 `AGENTS.md`、`context/README.md`、`context/conventions.md`、`context/decisions/0008|0010|0011`、`contracts/auth.*|posts.*`、`openspec/config.yaml`、`openspec/attraction/`、6 个 `openspec/changes/<id>/` 未跟踪目录、4 份他人会话检查点，以及 `add-friendly-user-notices` 单元留下的 `openspec/specs/README.md`（+6 行「## 待归档登记」段）、`context/architecture.md`（notices 组件行 + 两条流线条目）、`tasks/backlog.md`（+35 行认证域/提示域/帖子域条目）三处**故意留下**的未提交 diff——它们不属于本次提交，是上面第 1 条技法的结果。`backend` 有 19 项、`frontend` 有 40+ 项他人 WIP，两个子模块指针都不要再 `git add`（`backend` 指针已随 `2fa35e1` 更新到 `c0f9cdc`，`frontend` 零改动）。
+
+**下次接手时最容易踩的三条**：① 混合文件（同一文件里混着别人未提交的改动）不要用整文件 `git add`，也不要用 `git checkout HEAD --` 再重放（有丢数据风险），照 §7 记的 HEAD 副本 + `git hash-object -w` + `git update-index --cacheinfo` 做；② 本环境服务随命令退出被 PID namespace 回收（`scripts/dev-up.sh:142-145`），`dev-up` → 探活 → `dev-down` 必须在同一条 Bash 命令里跑完；③ `jar` 新鲜度不能用 mtime（Maven 可重现构建把条目时间归零成 `02-01 00:00`），只能用内容比对，且比对必须落临时文件——`$(unzip -p)` 会吃掉结尾换行，导致永久假阳。
+
+## 9. References
 
 - [本变更提案（含实测根因）](../../openspec/changes/archive/2026-12-16-fix-dev-script-false-signals/proposal.md)
 - [本变更任务清单与实测证据](../../openspec/changes/archive/2026-12-16-fix-dev-script-false-signals/tasks.md)
