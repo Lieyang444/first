@@ -1,0 +1,274 @@
+# post 域公开 HTTP 契约（前端镜像三件套的比对基准，frontend-conventions §9）。
+# 本文件的字段集/必填集不是设计稿：逐项来自后端实测事实
+# （backend/src/test/java/com/example/app/post/PostApiHttpTest.java 30 例、
+#   PostViewKeySetTest.java 9 例锁死 PostView 九键及键序）。
+# 与前端镜像常量的差集比对在 frontend/src/__tests__/posts-contract.test.ts。
+openapi: 3.0.3
+info:
+  title: post API
+  version: 1.0.0
+  description: |
+    公开读 + 凭据写。出参形状全部是 backend PostViews 的具名 record，authorId 有意不在视图里
+    （见 PostViews 类注：公开列表发布「哪个用户写了哪篇」是未要求的隐私面承诺）。
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/posts:
+    get:
+      summary: 已发布文章列表（无数据时 items 为空数组，不是 404）
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListView'
+        '400':
+          description: limit 越界或非整数 → {errors:{limit:…}}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+    post:
+      summary: 创建文章（需 Authorization: Bearer <access>）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostInput'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostView'
+        '400':
+          description: 字段级校验失败 → {errors:{<field>:…}}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+        '401':
+          description: 凭据缺失/无效 → {error:UNAUTHENTICATED, detail}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDenied'
+  /api/posts/{postId}:
+    get:
+      summary: 读单篇；草稿与不存在的 id 同样 404（不泄露「存在但未见」）
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostView'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostGone'
+    put:
+      summary: 整体替换（tags/coverImage 省略即清空）；仅作者本人
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostInput'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostView'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDenied'
+        '403':
+          description: 凭据可用但非作者 → {error:FORBIDDEN, detail}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDenied'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostGone'
+        '409':
+          description: 撞上并发修改
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostConflict'
+    delete:
+      summary: 删除；仅作者本人
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: 无响应体
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDenied'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDenied'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostGone'
+components:
+  schemas:
+    PostView:
+      type: object
+      description: |
+        键序由后端 PostViewKeySetTest 钉死为 id,title,content,coverImage,tags,status,publishedAt,createdAt,updatedAt。
+        coverImage / publishedAt 是「可为 null」而非「可省略」：后端刻意不加 @JsonInclude(NON_NULL)，
+        故本契约里两者不进 required 但客户端有权无条件读键。
+      required: [id, title, content, tags, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        content:
+          type: string
+          description: Markdown 原文，非空，上限 20000 码点
+          maxLength: 20000
+        coverImage:
+          type: string
+          nullable: true
+          description: 绝对 http(s) URL，上限 512；省略或纯空白入库归一为 null
+          maxLength: 512
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 20
+        status:
+          type: string
+          enum: [draft, published]
+          description: 公开读侧恒为 published（草稿在读侧直接 404），键保留供客户端显式分支
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PostListView:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostView'
+    PostInput:
+      type: object
+      description: |
+        没有 authorId 组件：作者由凭据推出，不接受客户端声明（CreatePostRequest 类注）。
+        status 严格 draft|published（大小写敏感）；省略时后端按 published 处理。
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        content:
+          type: string
+          maxLength: 20000
+        coverImage:
+          type: string
+          nullable: true
+          maxLength: 512
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 20
+        status:
+          type: string
+          enum: [draft, published]
+    FieldErrors:
+      type: object
+      description: 字段级校验失败（400）。键是字段名，本域实测可为 body 与 limit。
+      required: [errors]
+      properties:
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+    AccessDenied:
+      type: object
+      description: 401/403 两键形状；error 只可能是 UNAUTHENTICATED 或 FORBIDDEN。
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [UNAUTHENTICATED, FORBIDDEN]
+        detail:
+          type: string
+    PostGone:
+      type: object
+      description: 404 两键形状；postId 回显截断到 64 码点。
+      required: [error, postId]
+      properties:
+        error:
+          type: string
+        postId:
+          type: string
+    PostConflict:
+      type: object
+      description: 409 两键形状。
+      required: [error, postId]
+      properties:
+        error:
+          type: string
+        postId:
+          type: string
