@@ -1,0 +1,651 @@
+openapi: 3.0.3
+info:
+  title: 用户认证 API（add-user-authentication）
+  version: 1.0.0
+  description: >
+    auth 域 11 个用户端点 + 4 个管理端点的冻结契约（design §2）。本文件是 wire 形状唯一出处：
+    后端实现与 AuthOpenApiContractTest SHA-256 快照锁均指向此文件；任何修改必须同步
+    AuthOpenApiContractTest.LOCKED_SHA256（变更即 diff 评审）。
+
+    安全边界（规格 R3）：全部响应 schema 均 additionalProperties: false，且 UserPublic 仅
+    id/email/status/created_at 四字段——password_hash、salt、verification_code、
+    failed_login_count、locked_until、email_verified_at 等一律不出响应。锁定剩余秒数只经
+    Retry-After 响应头表达。
+
+    关于 423：该码源自 RFC 4918（WebDAV），非 RFC 9110 的认证类状态码，本仓按规格借用它表达
+    「凭据正确但账户暂时冻结」，并强制伴随 Retry-After 头（否则客户端无从知道何时可重试）。
+    代码生成器需按本文件显式声明处理，不可假定其为标准认证码。
+
+    密码长度口径：password / new_password 的唯一长度约束是 UTF-8 字节 12..72（服务端按
+    getBytes(UTF_8).length 判定，bcrypt 的 72 字节硬边界是上界出处），越界一律 422
+    WEAK_PASSWORD。OpenAPI 的 minLength / maxLength 按字符计，无法表达字节区间，因此本文件
+    刻意不声明 maxLength；保留的 minLength: 12 只是按字符的冗余下界快筛（对多字节口令它比
+    服务端更严，方向安全），不构成完整口径。客户端与代码生成器 SHALL NOT 依据长度关键字做
+    任何本地长度校验或提示文案，一律以服务端 422 WEAK_PASSWORD 为准。
+
+    关于 401：本契约的所有 401（未认证 / 令牌失效或过期 / 凭据不匹配）均不发送
+    WWW-Authenticate 响应头。认证方案在本文件中静态声明、不做运行时协商：用户端由
+    components.securitySchemes.bearerAuth（http/bearer/opaque），管理端由
+    components.parameters.AdminToken（in: header 的 X-Admin-Token）。失败语义一律是 {error, detail} 的
+    Error 对象；本仓不采用 RFC 9110 / RFC 6750 的挑战-重放表达，以免同一失败出现两套可被
+    客户端分辨的形状。客户端 SHALL NOT 等待或读取 WWW-Authenticate 来决定是否重试，重试判据
+    只看状态码与 Error.error 值；423 是唯一携带重试时机信息的码（经 Retry-After 表达）。
+servers:
+  - url: /
+tags:
+  - name: authentication
+    description: 终端用户认证生命周期（注册/验证/登录/会话/改密/找回/删除）
+  - name: admin
+    description: 用户状态管理，受既有 X-Admin-Token 门禁保护（AdminAuthFilter，与用户认证链互不介入）
+
+paths:
+  /api/auth/register:
+    post:
+      operationId: register
+      tags: [authentication]
+      summary: 注册，落 email_unverified（不自动激活、不签发令牌）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: 注册成功，状态 email_unverified；响应不含任何令牌与验证码
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '401':
+          $ref: '#/components/responses/RateOrAuth'
+        '409':
+          description: 邮箱已被未删除主体占用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [authentication]
+      summary: 消费验证令牌，email_unverified → active
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeRequest'
+      responses:
+        '204':
+          description: 验证成功，无响应体
+        '401':
+          description: >
+            验证码错误、已过期、已被消费——三例响应逐字节一致（不区分，防探测）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/verify-email/resend:
+    post:
+      operationId: resendVerification
+      tags: [authentication]
+      summary: 重发验证邮件；对 active 账户亦回 202 但不投递（不可据此探测验证状态）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: 恒定 202，无论邮箱是否存在、处于何状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [authentication]
+      summary: 凭据换会话；四态在此端点分别映射 200/401/403/423
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 状态 active——签发 access + refresh
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          description: >
+            凭据不符、主体不存在、或主体已 deleted——三例响应逐字节一致（deleted 不得成为枚举 oracle）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 凭据正确但 email_unverified（认证已达成，策略拒绝签发）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [authentication]
+      summary: 轮转令牌对；旧 refresh 立即失效
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: 新令牌对；refresh_token 必为新值，不回显提交值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          description: 令牌缺失、已消费、已过期或已吊销（响应不含任何令牌）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          $ref: '#/components/responses/EmailUnverified'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [authentication]
+      summary: 吊销 refresh 令牌；恒 204（含令牌无效，见 design D-5——避免成为有效性 oracle）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: 恒定 204，幂等
+
+  /api/auth/me:
+    get:
+      operationId: currentUser
+      tags: [authentication]
+      summary: 当前主体公开字段
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 令牌有效且主体 active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '401':
+          description: 令牌缺失/过期/已吊销；或主体已 deleted（同时吊销该会话）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          $ref: '#/components/responses/EmailUnverified'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+
+  /api/auth/password/change:
+    post:
+      operationId: changePassword
+      tags: [authentication]
+      summary: 已登录改密；吊销全部旧会话并重签发一对新令牌
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '200':
+          description: 改密成功，返回新令牌对（旧令牌全部失效）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '403':
+          $ref: '#/components/responses/EmailUnverified'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+
+  /api/auth/password/reset-request:
+    post:
+      operationId: requestPasswordReset
+      tags: [authentication]
+      summary: 发起找回密码；对存在与不存在的邮箱返回完全一致的响应（含字节序列与耗时量级）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: 恒定 202——无论邮箱存在、已删除或不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/password/reset-confirm:
+    post:
+      operationId: confirmPasswordReset
+      tags: [authentication]
+      summary: 消费重置码，置密并解锁；成功即吊销全部旧会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '204':
+          description: 重置成功，无响应体
+        '401':
+          description: 重置码错误/过期/已消费（三例同形）；或主体已 deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/InvalidPayload'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/delete:
+    post:
+      operationId: deleteAccount
+      tags: [authentication]
+      summary: 自助软删（status → deleted，保留行；立即吊销全部会话）
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 删除成功，无响应体
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '423':
+          $ref: '#/components/responses/AccountLocked'
+
+  /api/admin/users/{id}/lock:
+    post:
+      operationId: adminLockUser
+      tags: [admin]
+      summary: 管理员锁定（与自动锁定走同一迁移，响应同形）
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/AdminToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '204':
+          description: 锁定成功
+        '401':
+          description: X-Admin-Token 缺失或无效（既有 AdminAuthFilter fail-closed 语义）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
+  /api/admin/users/{id}/unlock:
+    post:
+      operationId: adminUnlockUser
+      tags: [admin]
+      summary: 管理员解锁（locked → active，失败计数归零）
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/AdminToken'
+      responses:
+        '204':
+          description: 解锁成功
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
+  /api/admin/users/{id}:
+    get:
+      operationId: adminGetUser
+      tags: [admin]
+      summary: 读用户公开字段（管理员亦不得读凭据）
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/AdminToken'
+      responses:
+        '200':
+          description: 公开字段，不含 password_hash/salt/failed_login_count/locked_until 等
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+    delete:
+      operationId: adminDeleteUser
+      tags: [admin]
+      summary: 管理员软删（幂等；重复删除不覆盖 deleted_at）
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/AdminToken'
+      responses:
+        '204':
+          description: 删除成功（对已 deleted 主体亦 204，deleted_at 保持首次值）
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: 不透明 access 令牌（design D-3），会话状态入库以支持即时吊销
+
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AdminToken:
+      name: X-Admin-Token
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 既有管理端门禁凭据（`homepage.admin.api-token` 属性，回退 env `ADMIN_API_TOKEN`，皆缺位即 401）
+
+  schemas:
+    # ── 响应白名单（规格 R3：白名单外任何键即违例）────────────────────
+    UserPublic:
+      type: object
+      description: >
+        auth 域唯一的用户出参形态。刻意不含：email_verified_at（对客户端无行动价值）、
+        failed_login_count / locked_until（攻击者最有用的内部信号）、deleted_at、password_hash、salt。
+      additionalProperties: false
+      required: [id, email, status, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 主体 id；同邮箱删除后重注册产生新 id（全新主体，无继承）
+        email:
+          type: string
+          format: email
+          description: 注册时提交的原始邮箱（未归一化，用户可读）
+        status:
+          type: string
+          enum: [email_unverified, active, locked, deleted]
+          description: 封闭四态；映射 200/423/401/403 见规格 R1
+        created_at:
+          type: string
+          format: date-time
+
+    TokenPair:
+      type: object
+      description: >
+        仅允许出现在 login / refresh / password/change 的 2xx 成功响应；
+        任何其它端点或非 2xx 响应携带即违例。refresh_token 每次均为新值（轮转）。
+      additionalProperties: false
+      required: [access_token, refresh_token, token_type, expires_in, user]
+      properties:
+        access_token:
+          type: string
+          description: 不透明随机串（32 字节 hex），库内只存其 HMAC 摘要
+        refresh_token:
+          type: string
+          description: 一次性轮转令牌（48 字节 hex），签发即令旧值失效
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: access 有效期秒数（默认 900）
+        user:
+          $ref: '#/components/schemas/UserPublic'
+
+    Error:
+      type: object
+      description: 与仓内既有约定一致（RankingApiAdvice / TaskApiAdvice）；不含堆栈、SQL、类名、内部路径。
+      additionalProperties: false
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          enum:
+            - INVALID_PAYLOAD
+            - WEAK_PASSWORD
+            - EMAIL_TAKEN
+            - INVALID_CREDENTIALS
+            - TOKEN_INVALID
+            - VERIFICATION_CODE_INVALID
+            - EMAIL_UNVERIFIED
+            - ACCOUNT_LOCKED
+            - RATE_LIMITED
+            - USER_NOT_FOUND
+          description: 大写下划线稳定码，封闭集合——新增码须改本文件并同步锁值；集合与 design §2.4 矩阵逐值相等（design §2.4 是完整对照，specs 那条 Requirement 括注亦以它为准）
+        detail:
+          type: string
+          description: 中文人读说明；SHALL NOT 回显用户提交的凭据值
+
+    Acknowledgement:
+      type: object
+      description: 不可区分端点的恒定响应体。
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+    # ── 请求体 ─────────────────────────────────────────────
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          description: >-
+            长度口径见 info.description「密码长度口径」段：唯一约束是 UTF-8 字节 12..72。
+            本 schema 不声明 maxLength——OpenAPI 长度关键字按字符计，无法表达字节上界，
+            写成 maxLength: 72 会错误宣称「74 字节合法」并让服务端产出契约声称不可能的 422。
+            上界违例统一为 422 WEAK_PASSWORD。不落日志、不回显、不进响应
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+    EmailRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+    CodeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: 验证令牌值（128-bit 安全强度）
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 12
+          description: 长度口径同 RegisterRequest.password（UTF-8 字节 12..72，不声明 maxLength）
+    PasswordResetConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [code, new_password]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        new_password:
+          type: string
+          minLength: 12
+          description: 长度口径同 RegisterRequest.password（UTF-8 字节 12..72，不声明 maxLength）
+    AdminReasonRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+          description: 仅入 auth_audit.actor_note，不回显于任何响应
+
+  responses:
+    InvalidPayload:
+      description: 字段缺失、类型不符或 JSON 不可解析（不回显框架原始报文）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvalidCredentials:
+      description: 凭据不符 / 主体不存在 / 主体已 deleted——三例逐字节同形
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    EmailUnverified:
+      description: 凭据正确但 email_unverified
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AccountLocked:
+      description: >
+        凭据正确但账户 locked（423 借用自 RFC 4918，见 info.description）。
+        Retry-After 为距解冻的剩余正整数秒；locked_until 本身不出响应体。
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: 距解冻的剩余秒数
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: 频控触发；不改账户状态、不累加失败计数
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateOrAuth:
+      description: 认证类 401
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UserNotFound:
+      description: 管理端点目标主体不存在或已 deleted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AdminUnauthorized:
+      description: X-Admin-Token 缺失或无效（既有 fail-closed 语义）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
