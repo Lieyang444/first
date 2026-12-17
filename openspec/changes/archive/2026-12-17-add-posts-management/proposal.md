@@ -2,7 +2,7 @@
 
 状态：**archived（2026-12-17）**。本变更是**回填件**：产品代码于 2026-12-16 按人直接指令实施完成并验证，当时 `openspec/changes/` 下没有本目录（违反 `AGENTS.md:83`「`src/`、`tests/`、`scripts/` 与子模块改动必须属于一个在途变更」），缺口当天如实登记为 `tasks/backlog.md:75` 的 `backfill-add-posts-management-change`，实施证据在 `tasks/sessions/2026-12-16-add-posts-management.md`。批准方式：人经选项裁决给出「授权补建并归档 add-posts-management（推荐）」，其语义按提问原文执行为「按实现真值补写四件套 → 走完 `openspec/changes/README.md:30-37` 归档六条 → 含一次 git 提交」。同轮追加裁决为**「只落文字与契约，代码留工作树」**，据此本轮 `backend/`、`frontend/` 两个子模块**零提交、父仓零指针变更**，代码落库的阻塞与解除条件见 Impact 第 6 条。
 
-落库 sha：本轮归档提交的 sha 由提交自身生成、无法自引用，其实测值与提交内容清单回填在 `tasks/sessions/2026-12-16-add-posts-management.md` 的 §6。
+落库 sha：本轮归档提交的 sha 由提交自身生成、无法自引用，其实测值与提交内容清单回填在 `tasks/sessions/2026-12-16-add-posts-management.md` 的 §5.6（该行原写 §6，指到了 References 段，2026-12-17 校正，属交叉引用纠错、不改任何事实陈述）。
 
 ## Why
 
