@@ -8,9 +8,23 @@
 2. `openspec/project.md`（项目是什么、用什么技术栈、遵循什么规范）
 3. `openspec/changes/`（有没有在途变更？当前做哪一个？）
 4. `harness/commands.md`（可以运行什么命令）
-5. 按需：`context/architecture.md`、`context/conventions.md`、相关 `openspec/specs/<capability>/spec.md`、`superpowers/skills/<name>/SKILL.md`、`TECH_SELECTION.md`（涉及目标产品技术栈/依赖/部署选型时）
+5. 按需：`context/architecture.md`、`context/conventions.md`、**技术约定规则集 `.codebuddy/rules/*-conventions.md`**（见下表，写代码前读所涉层那一份）、相关 `openspec/specs/<capability>/spec.md`、`superpowers/skills/<name>/SKILL.md`、`TECH_SELECTION.md`（涉及目标产品技术栈/依赖/部署选型时）
 
 不要一次性读取全部内容；只加载与当前变更相关的规格与技能（上下文卫生优先）。
+
+## 技术约定规则集（第三类规则：代码里已成型的模式）
+
+`AGENTS.md` 管原则（YAGNI/DRY/TDD）与流程（propose→apply→verify→archive），`context/conventions.md` 管跨栈通用条目；**"这个域的代码实际怎么写"在 `.codebuddy/rules/` 下按层拆分**，写代码前只读所涉那一份，不要全读：
+
+| 文件 | 什么时候读 |
+| --- | --- |
+| `.codebuddy/rules/backend-conventions.md` | 写 `backend/src/**` 任何 Java：分层、注入、事务边界、DTO 出参、错误映射、响应面守卫、测试骨架 |
+| `.codebuddy/rules/api-conventions.md` | 动 controller / ApiAdvice / 请求响应结构 / `contracts/*.openapi.yaml`：无信封响应、错误码、状态码、响应头、CORS 禁令、契约测试 |
+| `.codebuddy/rules/database-conventions.md` | 写 `**/db/migration/*.sql` 或 `Jdbc*` 仓储：双引擎 SQL、命名与主键索引、公共字段责任、幂等写法 |
+| `.codebuddy/rules/frontend-conventions.md` | 写 `frontend/src/**`：目录职责、命名与导出形态、`'use client'` 边界、状态优先级、文案单源、契约镜像 |
+| `.codebuddy/rules/styling-conventions.md` | 动 `globals.css` 或任何 `className`：令牌两级分层、留白刻度、`.fx-*` 层、断点、动效降级、Hero 层序 |
+
+五个文件都写的是**代码里已核实成型的模式**（结论带 `path:line` 证据），并各自有「已知偏离」节：那里的条目是登记过的历史事实，**照抄会扩散技术债，顺手统一会撞坏钉住它们的测试**。与既有 spec/ADR 重叠处一律引用不重写。
 
 ## 子模块（AIWorkSpace 工作空间结构）
 
@@ -81,6 +95,7 @@
 | 有模糊想法，不知道做什么 | 技能 `brainstorming`，然后 `/openspec-explore`（若装了 CLI） |
 | 开始一个新功能/改动 | `openspec/changes/README.md` 的 propose 流程 |
 | 实施某个变更 | 读该变更的 `tasks.md`，用 `executing-plans` + `test-driven-development` 技能 |
+| 写/改某一层的产品代码 | 先读对应 `.codebuddy/rules/<层>-conventions.md`（见上方规则集表） |
 | 遇到 bug / 测试挂了 | 技能 `systematic-debugging`，禁止猜测式修补 |
 | 一个变更做完 | 技能 `verification-before-completion` → `requesting-code-review` → 归档（`openspec/changes/README.md`） |
 | 会话要中断/换人接手 | 写 `tasks/sessions/YYYY-MM-DD-<change-id>.md` 检查点 |
