@@ -82,7 +82,16 @@ BFF 只搬运 `authorization` 一枚头、绝不自造 401（`forwardHeaders`）
 
 本轮**没有**跑 `make dev-up` 复测运行期闭环：本轮零代码改动，§4 已有一次完整闭环证据（含从库 3308 复制可见与测试痕迹清理），重跑只会得到同一结论却要重付起停服务与清库成本。3307/3308 按上一轮裁决保留运行。
 
-## 6. References
+### 5.6 落库 sha 回填（归档提交后）
+
+归档提交 **`e5fb54a`**（`docs(openspec): 补建并归档 add-posts-management，规格与契约入库、实现留工作树 (add-posts-management)`），11 文件 +971/-1，`git show --name-only` 复核**不含** `backend`/`frontend` 子模块指针、不含任何 `src/` 路径；他人未提交改动（`AGENTS.md`、`context/README.md`、`context/conventions.md`、两个子模块）在工作树中原样保留。
+
+三个共享文件的落库 blob（即"HEAD 基线 + 只施加本单元编辑"的产物，可用于复核没有把别的单元内容夹带进来）：`context/architecture.md` = `39156ef865c5138c21b48e3e0bb55384a5b315d7`、`tasks/backlog.md` = `387d94cfe8797b4b8c8d3d814b0102578667f626`、`openspec/specs/README.md` = `49f978d8c2930e375179dbb1ab4ed09470e3dc37`。稳态规格 `openspec/specs/posts/spec.md` blob = `3ca20259849d6d3b98dcb41c9e12d0719b04e981`。
+
+`contracts/posts.openapi.yaml` 的 sha256 = `31794ef9ca248299267103f2a325b26085ffb5c04a26eed246b6d2325e43921e`。此处记值**不是**给它加了锁——D-9 ③ 登记的"该契约无 `LOCKED_SHA256`"仍未解决（仓内两处锁只有 `AuthOpenApiContractTest.java:25` 与 `OpenApiContractTest.java:23`），记的是**本轮入库时的事实基线**：`align-posts-contract-with-implementation` 落地时若改动契约字节，须与此值比对以证明改动是有意的。
+
+归档提交后复跑 `npx openspec validate --all --strict` → **`Totals: 20 passed, 2 failed (22 items)`**，`✓ spec/posts`、`✓ spec/typed-response-surface`，两条失败仍是 HEAD 既有的 `spec/task requirements[0]` 与 `spec/toolchain requirements[2]`（同为 ">500 characters" WARNING）。计数与归档前逐字相同，说明合入没有动摇其它规格的校验。这两条长 Requirement 债未开新条目——它们属已归档单元，且 openspec 只给 WARNING 不给 FAIL，登记在本节即可，若将来加严为 FAIL 再由当时的在途单元认领。
+
 
 - [稳态规格 posts](../../openspec/specs/posts/spec.md)
 - [归档件（含 D-9 偏差登记与 D-10 不落库裁决）](../../openspec/changes/archive/2026-12-17-add-posts-management/design.md)
