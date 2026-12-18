@@ -90,3 +90,11 @@ cd backend && rm -rf target/classes target/test-classes \
   3. 最尖锐的一点：本变更改的 `ResponseSurfaceArchitectureTest.java` 是**已跟踪**文件。`tasks/backlog.md:82` 记录 HEAD 上 test 源**本就编译不过**，原因正是这个已跟踪文件引用了未入库的 auth 包——单独提交我的守卫登记，等于把那条在册破损再往前推一次。
 - 由此得到一条通用判据，写在这里免得再踩：**"工作树 `make verify` 绿"不等于"提交后 HEAD 绿"**（backlog:82 原话）。任何"顺手把这一个域先提上去"的念头，先用 `git ls-files <依赖包> | wc -l` 量一下依赖是否入库。
 - 解锁后的正确动作：`add-user-authentication` 归档入库 → auth/post/city **同批**提交 → 提交后跑 `make verify` + `make healthcheck`，且按 backlog:80 提醒，届时若红要先排除 `fix-backend-head-test-source-compile-breakage` 的干扰再判定是不是自己的问题。
+
+## 9. 12-18 02:10 提交轮（用户下达「提交」授权后执行，两笔）
+
+- **backend `7ff0d94`**（19 files / 1922 insertions）：`V6__city_module.sql` + `com.example.app.city` 12 个主类 + 6 个测试类。**根仓 `5c75044`**（6 files / 448 insertions）：`contracts/city.openapi.yaml` + `openspec/changes/add-city-module/`（proposal/spec/tasks）+ 本检查点 + 子模块指针（实测 `git ls-tree HEAD backend` = `160000 commit 7ff0d94b0bada2…`）。
+- **提交前新查清的一条判据（决定了拆分口径）**：`git ls-files src/main/java/com/example/app/city | wc -l` 曾为 0，而 city 包的 import 只有 `java.*` / `org.springframework.*` / `tools.jackson.*`、**跨包内部 import 为零**，所以它能独立入库且 **main 源在 HEAD 仍编译通过**。反之 `AuthSecurityConfig.java` 单独入库会引用未入库的 `PasswordHasher`/`AuthProperties`，把在册的「test 源破损」升级为「**backend 无法构建**」——破损等级不同，这一条是不提交它的主因。守卫文件则含 **15 处 post 域登记**（backlog:80 裁决 post 不入库），且它在 HEAD 上本就编译不过，**拆出纯 city 版本毫无收益**（守卫在 HEAD 上跑不起来，"city 判红"不可观测），故整文件不动。两条理由都写进了 `7ff0d94` 的提交说明。
+- **HEAD 侧已知的三处后果**（都是既存在册破损之内，本提交不新增破损等级）：城市端点单独 checkout 会 **403**（allowlist 未入库）；守卫会对 city **判红**（白名单未入库）；city 测试在 HEAD 上**跑不起来**（同 test 源破损连带）。工作树侧全部正常，78 条定向实测为证。
+- **并发实例隔离已实测**：提交窗口内对方仍在写 ranking（`RankingViews.java` 01:50、新增 `V10__spot_slug.sql` 01:43、`SpotSlugSchemaMigrationTest.java` 01:47），本提交用**显式路径**暂存、两次 `git diff --cached --name-only` 过滤关键字核验为零污染；提交后 `git status` 剩余项（`home-ranking.openapi.yaml`、`add-post-list-stats-and-pagination/tasks.md`、`seed_homepage.sql`、`tasks/backlog.md`、三个未跟踪变更目录、` m backend`）**全部属对方**。
+- **待办移交**：本变更域内已入库，`add-city-module` 可进入归档评估；但归档前仍需那两处登记随 `add-user-authentication` / post 域同批落地，否则 HEAD 上的城市功能面不完整。
