@@ -1,0 +1,184 @@
+# city 域公开 HTTP 契约（change: add-city-module）。
+# 出参形状是 backend/src/main/java/com/example/app/city/CityViews 的具名 record，
+# 键集与键序由 backend CityViewKeySetTest 的有序恰等断言锁死；错误体形状锁在 CityError。
+# 键名 snake_case：与 attraction 指南 §7 的城市浏览口径（cover_url/last_verified_at 同风）对齐。
+# limit 以原始字符串接收再服务端手解（api-conventions §4），越界不走框架 400 而走域内 422。
+openapi: 3.0.3
+info:
+  title: city API
+  version: 1.0.0
+  description: |
+    城市目录公开读出口。cities 表是「城市归属」唯一真值：未来景点域 attractions.city_id
+    引用本表 id（无库级外键，应用层校验），slug 为公开定位符。
+    本契约不含写端点与景点关联端点（见 change proposal 的 Out of Scope）。
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/cities:
+    get:
+      summary: 城市列表（slug 升序；无数据时 items 为空数组，不是 404）
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: 分类筛选；缺省或空串为不过滤；表外值 422 UNKNOWN_CATEGORY
+          schema:
+            type: string
+            enum: [historic, modern, nature, coastal, food, frontier]
+        - name: limit
+          in: query
+          required: false
+          description: 原始字符串接收；1..50，缺省 20；非数字或越界 422 INVALID_PAYLOAD
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 列表外壳 {items:[CitySummary]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CityListView'
+        '422':
+          description: limit 非数字/越界（INVALID_PAYLOAD）或 category 表外（UNKNOWN_CATEGORY）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CityError'
+  /api/cities/{slug}:
+    get:
+      summary: 城市详情（全量十九键；未知或格式非法的 slug 合流为同一 404）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 详情视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CityDetailView'
+        '404':
+          description: CITY_NOT_FOUND（不区分「从未存在」与「格式非法」，同形防探测）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CityError'
+components:
+  schemas:
+    CityListView:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CitySummaryView'
+    CitySummaryView:
+      type: object
+      description: 六键、有序（CityViewKeySetTest 锁）；可空键必出现、值可为 null
+      required: [slug, name, name_en, category, summary, cover_url]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_en:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [historic, modern, nature, coastal, food, frontier]
+        summary:
+          type: string
+          nullable: true
+        cover_url:
+          type: string
+          nullable: true
+    CityDetailView:
+      type: object
+      description: 十九键、有序（CityViewKeySetTest 锁）；highlights/gallery/tips 恒为数组（空值出空数组）
+      required: [slug, name, name_en, category, summary, province, latitude, longitude, timezone,
+                 description, highlights, cover_url, gallery, video_url, best_season,
+                 transport_note, tips, created_at, updated_at]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_en:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [historic, modern, nature, coastal, food, frontier]
+        summary:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        timezone:
+          type: string
+          nullable: true
+          description: IANA 时区标识，如 Asia/Shanghai
+        description:
+          type: string
+          nullable: true
+          description: 长文文化描述
+        highlights:
+          type: array
+          items:
+            type: string
+          description: 城市亮点（库内 highlights_json TEXT 反序列化）
+        cover_url:
+          type: string
+          nullable: true
+        gallery:
+          type: array
+          items:
+            type: string
+          description: 图集 URL 列表（库内 gallery_json TEXT 反序列化）
+        video_url:
+          type: string
+          nullable: true
+        best_season:
+          type: string
+          nullable: true
+          description: 最佳季节（实用信息）
+        transport_note:
+          type: string
+          nullable: true
+          description: 交通要点（机场/高铁等，实用信息）
+        tips:
+          type: array
+          items:
+            type: string
+          description: 实用贴士（库内 tips_json TEXT 反序列化）
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CityError:
+      type: object
+      description: 恰两键、固定序 error → detail（record 声明序，禁 Map.of）
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          enum: [CITY_NOT_FOUND, INVALID_PAYLOAD, UNKNOWN_CATEGORY]
+        detail:
+          type: string
+          description: 给人读的中文；机器判据只依赖 error 码
