@@ -4,7 +4,10 @@
 
 ## §0 前置
 
-- [ ] 0.1 记录实施前基线：`make test-unit` 墙钟耗时、`make verify` exit 码、`sha256sum contracts/*.openapi.yaml` 两个当前锁值，写入本文件末尾"基线"小节（用于 D-10 的性能承诺与后续比对）。
+- [x] 0.1 记录实施前基线：`make test-unit` 墙钟耗时、`make verify` exit 码、`sha256sum contracts/*.openapi.yaml` 两个当前锁值，写入本文件末尾"基线"小节（用于 D-10 的性能承诺与后续比对）。
+  - 数据已写入文末「基线」小节，四项全采到：`make test-unit` **exit 0 / 墙钟 158.45s**（后端 `1119/0/0/3`，前端 `51 files / 627 tests`）；`make verify` **exit 0 / 墙钟 165.84s**；5 份契约锁值 + `sha256sum -c contract.lock` 全 `OK`；单类与入口耗时。
+  - **三处与 task 原文不符，按实测登记**：① 原文要"实施**前**"基线，但 §1~§3 之前从未跑过这两个入口，实施前值已不可得——小节首句明写本表是**中途复采值**并说明缘由，不冒充实施前；② 原文要"**两个**当前锁值"，实测 `contracts/` 有 **5** 份 `*.openapi.yaml`（与 1.2 的偏离①同源），全采；③ D-10/Makefile 承诺 `test-unit` < 60s，实测 **158.45s（2.6 倍）**，且差额主要**不来自本变更**（`make contract-check` 整个入口 15.090s，契约守卫不起 Spring 上下文），大头是前端 jsdom 创建 51 次占 69% 的 environment 开销——按 §4.4「退化超 15s 须回来调整」这是**必须回到文档面处置的既有事实**，本变更不擅自改 `test-unit`/`verify` 定义（7.1 已明令 `verify` 不动）。
+  - 附一条可复核的增长归因：后端 `1105 → 1119` 净增 14 条，逐条对得上本变更新增（7.5 常驻反例 +1、`DesignPaperCrossCheckTest` +5、`AuthErrorBodyKeyContractTest` +4、`ContractLeakageScanTest` +4），无消失用例。
 - [ ] 0.2 向人请求两项授权并记录裁决原文：① `contracts/auth.openapi.yaml` + `contracts/auth.api-spec.md` 纳入版本控制并提交；② 本轮允许 git 提交且按 `AGENTS.md:49` 先子后主。未获授权则 §7.4 与提交类动作全部停在待办，不得自行提交。
 
 ## §1 契约读取支撑件与锁清单
@@ -174,10 +177,26 @@
 
 - [x] 8.1 `npx openspec validate add-openapi-integration --strict` 通过（贴输出）。
   - 实测（2026-12-19）：`npx --no-install openspec validate add-openapi-integration --strict` → `npm notice run 'openspec' validate add-openapi-integration --strict` / `Change 'add-openapi-integration' is valid`，`EXIT=0`。用 `--no-install` 是为了不新增任何依赖（规格要求本变更「无新增依赖」）。
-- [ ] 8.2 `make verify` exit 0（后端全量 + 前端 262 用例均须绿；`make test-unit` 新耗时写入本文件）。
+- [x] 8.2 `make verify` exit 0（后端全量 + 前端 262 用例均须绿；`make test-unit` 新耗时写入本文件）。
+  - 实测：`make verify` **`EXIT=0`，墙钟 `165.84 s`**（`/tmp/speccheck/verify_baseline.log`）；`make test-unit` **`EXIT=0`，墙钟 `158.45 s`**（`/tmp/speccheck/test_unit_baseline.log`），两个耗时与新用例数已写入文末「基线」小节。
+  - 套件状态：后端 `Tests run: 1119, Failures: 0, Errors: 0, Skipped: 3` / `BUILD SUCCESS`；前端 `Test Files 51 passed (51)`、`Tests 627 passed (627)`。3 条 Skipped 是既有跳过、非本变更引入。
+  - **原文的前端硬数字过期**：那条写"前端 262 用例"，实测 **627 条 / 51 个文件**。按实测勾，不按过期数字勾；同篇 0.1/D-10 的 `test-unit < 60s` 承诺也已不成立（实测 2.6 倍），归因与处置口径见基线小节第 1 条——**这不是本变更加上去的**（契约守卫整个 `make contract-check` 入口 15.090s 且不起 Spring 上下文）。
 - [ ] 8.3 `make contract-check` 单独入口全绿；`make healthcheck` 0 WARN 0 FAIL。
   - 前半已达成、后半未达成，故**保持未勾**：`make contract-check` → `Tests run: 31, Failures: 0, Errors: 0, Skipped: 0` / `BUILD SUCCESS`（Maven `Total time: 22.718 s` 冷编译；本文件写盘前复跑 `14.409 s`，差值全在增量 `testCompile`）；`make healthcheck`（2026-12-19 复跑）→ `healthcheck: 1 WARN, 0 FAIL`，唯一 WARN 为 `变更 add-spots-list-page 无 delta spec`，来源是他人在途变更目录（`?? openspec/changes/add-spots-list-page/`，其下只有 `proposal.md`/`tasks.md`），非本变更引入，见 7.2 说明与 §9 上报。
 - [ ] 8.4 以 `specs/openapi-contracts/spec.md` 的 13 个 Scenario 为验收单逐条贴证据（含"无新增依赖"的 `pom.xml`/`package.json` diff 为空证据、"无新增 HTTP 面"的端点集合证据）。
+  - **原文数字过期**：spec 实测是 **6 条 Requirement / 14 个 Scenario**（`grep -c '^#### Scenario'` = 14；design §5 与本条都写 13，同一处复制错误）。按 14 条逐条对账，结论 **✅7 / ⚠️5 / ❌2**（2026-12-19 06:04 复算修正，原为 ✅6/⚠️6/❌2；变动只有 ③，见该条）：
+  - ✅ **①新增端点未登记契约即判红** — `OpenApiEndpointCoverageTest#comparisonFailsOnAnUnregisteredEndpoint` 合成 `GET /api/__coverage-probe__` 注入运行时集合，断其被判缺且归属可读（`controller#方法 [模板]`）；另有反恒真用例断"去掉台账后缺口非空且 ⊆ 台账"。
+  - ❌ **②当前接口范围全覆盖** — THEN 两个硬数字均过期（2026-12-19 06:04 复算：实测运行时 **63** 条端点 / 文档集 **40** 条 operation / 缺口台账 **23** 条，`63 − 40 = 23` 自洽；而非规格写的 29 条 / 7 个 controller。本条此前记的 28 条 operation / 35 条缺口是并行会话给 home-ranking 补 `sort` 维度那 7 条 operation 之前的值，运行时侧 63 条未变），规格点名的 `GET /api/hello`、`GET /api/assistant/ping`、`/api/tasks` 五条仍无契约出处（§2 未开工，撞 §9.2 签名闸）。**反向那半边（无"契约有、后端无"项）实测成立**，`noContractOperationsAbsentFromRuntime` 常绿。
+  - ✅ **③混入异版本即判红** ／ ⚠️ **④结构缺陷逐项可定位** — 版本与三项结构判据都已落地且反例常驻（`openapi: 3.1` 读成 `Double`、`"3.1.0"` 字符串两种形态各自判红）。**③的覆盖面半边已于 2026-12-19 06:04 复算转绿**：原判据缺口是「覆盖面只有 3/5 份」——`home-ranking`/`posts` 因 YAML 标量未加引号解析失败，被 `KNOWN_PARSE_DEFECTS` 豁免并在主守卫里 `continue` 跳过，往这两份注入异版本不会判红；该两处语法缺陷已由并行会话加引号修好（mtime `05:32:59` / `05:36:08`），两处豁免台账随即**按棘轮设计自证过期**（`knownParseDefects_…` 报「请从 KNOWN_PARSE_DEFECTS 删除它」、`unscannedFiles_…` 报未扫描集合实测已为 `[]`），台账清空后 **覆盖面 5/5 份，③成立**。④仍不成立，但根因要改判：`operationId` 唯一性只让"声明了 operationId 的操作"参与，实测 `attractions`/`city`/`posts` 三份的 operationId 声明数为 **0**（合计 18/40 条 operation 无 operationId），这三份里重复 operationId 无从检出——**这与解析缺陷无关，是这三份本身没写 operationId**，补齐属各域作者职责，不是 §0.2 授权能解的事。
+  - ✅ **⑤改契约而不同步清单即判红 / ⑥清单与既有快照锁互证** — 见 1.3：只改 `contract.lock` 一行的末位十六进制字符（契约字节不动）→ `Tests run: 9, Failures: 2`，互证报 `两套锁分叉 清单值=…947f 常量值=…9470` 并附常量源码路径，同批 `AuthOpenApiContractTest` 保持绿（证明是三套锁各司其职而非一锅红）。
+  - ⚠️ **⑦干净克隆可跑通契约守卫** — 不能勾的**唯一原因是 0.2 未授权**：`contracts/auth.openapi.yaml`、`contract.lock`、`index.md`、`attractions.openapi.yaml` 与整个 `backend/.../auth/` 测试树在工作树是 `??`，干净检出拿不到 → "干净克隆必红"这一缺陷**尚未消除**，只是已知。7.4 一授权即可收。
+  - ❌ **⑧越枚的新错误码即判红** — 该对账测试**不存在**，阻塞点是 §9.1 的 `UNAUTHORIZED` 处置裁决（AI 不得代签）：豁免集 SHALL 恰含该唯一成员，裁决前写等于替人决定，裁决后写才知道那行留不留。已独立登记 backlog `decide-admin-filter-unauthorized-code`。相邻的"契约 enum ↔ `AuthIssue` 封闭集"（7.5）与"实测键集 ↔ 契约声明"（5.3）已就位，但都不采集运行时 `error` 取值。
+  - ✅ **⑨契约演进时守卫自动跟随** — 最强的一条证据：只往契约 `properties` 加 `request_id`（不进 `required`）→ `Tests run: 21, Failures: 0`，**一行测试未改**；再把它写进 `required`（实现未跟上）→ `Failures: 8`。见 5.3 变异④⑤。
+  - ⚠️ **⑩纸面口径三方一致** — `DesignPaperCrossCheckTest` 已按 backlog 要求"零硬编码码清单 + 锚点唯一性"落地，剩 `POST /api/admin/users/{id}/lock|unlock` 的 design §2.1 `409` 一格与契约/实现的 `404` 不相等；该格被 design 自己的 §2.4 裁决推翻，改哪一方须仲裁，现由两向恰等棘轮点名。
+  - ✅ **⑪改契约未重生成文档即判红 / ⑫生成过程无副作用** — ⑪见 6.3（改一个描述字符 → `Failures: 1` 精确报"第 42/43 行不一致"带两侧整行）。⑫本轮补上了**直接实测**（此前只有常驻快照断言 + "全量未跑"的推得边界）：`make verify`（含后端 1119 + 前端 627 全量）跑完后 `cd contracts && sha256sum -c contract.lock` 五行全 `OK`，且 `contracts/index.md` 的 mtime 仍是本轮最后一次 `make contract-doc` 的时刻（`01:54`），早于本次全量运行 → 测试期间无任何文件被写入。
+  - ⚠️ **⑬无新增运行时面** — 前半句成立：`backend/pom.xml` 与 `frontend/package.json` 的 dependencies/devDependencies 本轮**零改动**（两者对本变更相关关键词 grep 零命中，且 `git diff --stat backend/pom.xml frontend/package.json` 为空）；后半句"覆盖面守卫断言的端点集合仍为 29 条"**无从成立**——守卫已存在但实测集合是 63 条，29 是过期数字（同②）。2026-12-19 06:04 复算补一条正面证据：并行会话改写两份契约的这段时间里，运行时侧注册项**仍是 63 条未变**（变的是文档集侧 28 → 40），即本变更与那次契约改动都没有新增对外 HTTP 面。真正的"无新增对外 HTTP 面"另有正面证据：三处新增都是 `src/test/` 下的测试类，`RequestMappingHandlerMapping` 注册项在本轮前后同为 63 条（覆盖面守卫的实测打印）。
+  - ⚠️ **⑭契约不泄露内部细节** — 守卫已就位（七类模式、扫解析树、三种状态都发声、四轮变异），但 THEN 未成立：`attractions.openapi.yaml` 的 **7 处** description 泄露仍在册，清理属该域作者裁决（见 5.5）。2026-12-19 06:04 复算：扫描覆盖面随两处解析缺陷被修好而由 3/5 升到 **5/5** 份，新纳入的 `home-ranking`/`posts` 实测**零新增泄露**（`REGISTERED_LEAKS` 仍恰为 attractions 那 7 处，`ContractLeakageScanTest` 4/4 绿）——本条剩下的差距因此**全部**是 attractions 域的在册泄露，不再存在「解析不了所以根本没扫到」的盲区。
+  - **勾 8.4 的前置**（2026-12-19 06:04 复算后结论修正为 **✅7 / ⚠️5 / ❌2**：原 ✅6/⚠️6/❌2 中的 ③ 随扫描与结构覆盖面升到 5/5 份而成立）：②受 §9.2 签名闸与 §2 未开工约束、⑧受 §9.1 裁决约束（AI 不得代签）、⑦只需 §0.2 授权提交、⑩待 B3（lock/unlock 的 design §2.1 `409` 残留）仲裁、④是 `attractions`/`city`/`posts` 三份未声明 operationId（18/40 条，属各域作者）、⑭是 attractions 域 7 处在册泄露（属该域作者）。本条**不在本轮勾**——它是验收单，须等上述闸开齐后复跑贴证。
 - [ ] 8.5 提交顺序执行并记录 sha：**先** `backend/` 子模块内提交（Conventional Commits，subject 含 `add-openapi-integration`）取稳定 sha，**再**主仓提交契约/文档/命令面与 gitlink（依赖 0.2 授权）。
 - [x] 8.6 写会话检查点 `tasks/sessions/2026-12-16-add-openapi-integration.md`（当前位置、锁值表、未决裁决、下一步）。**中途写入（2026-12-18 15:05），非收口版**：四要素齐（进度 3/41 实测、5 份锁值表、§9 两闸与 S05 裁决、下一步 8 步顺序），但 §4/§8.2 的全量实测尚未采集，收口时须复写本文件而非另开新档。
   - **2026-12-19 已按该承诺复写**（同一文件、未另开新档）：进度更正为 **16/41**（本行里的 "3/41" 是当时那次中途写入的历史口径，勿再引用），补入 §4 覆盖面守卫 35 条缺口的三类成因、§6 总览交付、`make contract-check` 31/31 与后端全量 `Tests run: 1105, Failures: 0, Errors: 0, Skipped: 3` 实测。`make verify` / `make test-unit` 两项**仍未采集**，0.1 保持 `[ ]`。
@@ -189,13 +208,35 @@
 
 ## 基线（0.1 填写）
 
-- `make test-unit` 耗时：待填（截至 1.3 未跑过 `make test-unit`，不宜填估值；§4.4 前补采）
-- `make verify` exit：待填（同上）
-- `sha256sum contracts/*.openapi.yaml`（2026-12-18 实测，5 份，同 `contracts/contract.lock`）：
-  - `attractions.openapi.yaml` `718db340819f991b4babb4d1accfaf127bea61ad2150732fb549f1aaf8d34314`
-  - `auth.openapi.yaml` `202342fd1bac6e9a862380b4acee6cd7751b13f11cb1618c2cbceac9e20a9470`
-  - `city.openapi.yaml` `75ec77adfad7a02a7e77a6bd42899a9ebf8cbf9308d467ad55f806aa0e773219`
-  - `home-ranking.openapi.yaml` `4ebb69349cb9d1aa9a0d5d00f99b5a396592844626e165674457841ff6680017`
-  - `posts.openapi.yaml` `ed506b9b037876b074aa642cdd58af3c801ea07a097c3bd120c72e27dcc56004`
-- 单类守卫耗时基线：`OpenApiLockManifestTest` Maven `Total time` 5.370s（Spring 上下文未启动，供 §3/§4 对照）。
-- `sha256sum contracts/auth.openapi.yaml`：待填
+> **口径先说清**：本小节采的是 **2026-12-19 的实施中途值，不是"实施前"值**。0.1 原文要的是动任何代码前的基线，
+> 但 §1~§3 落地前从未跑过 `make test-unit`/`make verify`（当时就没填、也没留估值），实施前值现已不可得。
+> 把今天的数标成"实施前"就是造假；本节因此改作**当前实测基线 + 与既有承诺的差额**，
+> D-10 的性能承诺按下面第 1、2 行的实测判定已不成立，须回到 §4.4 处置。
+
+1. **`make test-unit`：exit `0`，墙钟 `158.45 s`**（`/usr/bin/time` 实测；日志 `/tmp/speccheck/test_unit_baseline.log`）。
+   - 后端：`Tests run: 1119, Failures: 0, Errors: 0, Skipped: 3` / `BUILD SUCCESS`，Maven `Total time: 01:07 min`。
+   - 前端：`Test Files 51 passed (51)`、`Tests 627 passed (627)`、vitest `Duration 87.69 s`（其中 environment 占 69%：jsdom 被创建 51 次，vitest 自己给出了 `pool: 'vmThreads'`/`isolate: false` 的提速建议）。
+   - **与 Makefile 的既有承诺冲突**：`make test-unit` 的 help 文本写"合计目标 < 60s"，实测 **158.45s 是它的 2.6 倍**。差额主要不来自本变更（契约守卫全部不起 Spring 上下文，`make contract-check` 整个入口 `Total time: 15.090 s`，含 45 条用例），大头是前端 jsdom 反复创建 + 后端全量套件本身。按 §4.4「退化超 15s 须回来调整」的口径，**这条承诺要么改文档、要么按 vitest 提示收 environment**——本变更不擅自改 `test-unit` 定义（`verify` 的定义在 7.1 已明令不动）。
+   - 后端用例数的增长可完全归因：`1105`（§4.4 前实测）→ `1119`，净增 14 = R1 常驻反例 +1、`DesignPaperCrossCheckTest` +5、`AuthErrorBodyKeyContractTest` +4、`ContractLeakageScanTest` +4。无消失的用例。
+2. **`make verify`：exit `0`，墙钟 `165.84 s`**（日志 `/tmp/speccheck/verify_baseline.log`）。= `lint`（当前无 linter，直通）+ `typecheck`（javac 编译后端）+ `test`（即上面的 test-unit）。**不含 e2e**（Makefile 注释说明：verify 要能在全新工作树裸跑）。
+   - **8.2 原文的前端硬数字过期**：那条写"前端 262 用例均须绿"，实测是 **627 条 / 51 个文件**。同篇的"后端全量"未给数字，实测 1119（3 条 Skipped 为既有跳过）。
+3. `sha256sum contracts/*.openapi.yaml`（2026-12-18 实测，5 份，与 `contracts/contract.lock` 逐行一致；`cd contracts && sha256sum -c contract.lock` 五行全 `OK`）：
+   - `attractions.openapi.yaml` `718db340819f991b4babb4d1accfaf127bea61ad2150732fb549f1aaf8d34314`
+   - `auth.openapi.yaml` `202342fd1bac6e9a862380b4acee6cd7751b13f11cb1618c2cbceac9e20a9470`
+   - `city.openapi.yaml` `75ec77adfad7a02a7e77a6bd42899a9ebf8cbf9308d467ad55f806aa0e773219`
+   - `home-ranking.openapi.yaml` `4ebb69349cb9d1aa9a0d5d00f99b5a396592844626e165674457841ff6680017`
+   - `posts.openapi.yaml` `ed506b9b037876b074aa642cdd58af3c801ea07a097c3bd120c72e27dcc56004`
+   - 其中 `home-ranking`/`posts` 两份是**他人未提交在制品（工作树 ` M`）**的当前字节，锁把它们纳进来意味着它们提交时锁清单必被 diff 到。
+4. 单类守卫耗时基线：`OpenApiLockManifestTest` Maven `Total time` 5.370s（Spring 上下文未启动，供 §3/§4 对照）；`make contract-check` 全入口 15.090s / 45 条用例。
+
+## 基线修订 R-2026-12-19（两份 YAML 引号缺陷就地修掉）
+
+上方「基线（0.1 填写）」第 3 项记的 2026-12-18 实测值**原样保留**（审计轨迹，不改写），本小节只追加其后发生的一次锁变更。
+
+1. **动了什么**：`contracts/home-ranking.openapi.yaml:224` 的 `detail: recommend slot not found: 42` 与 `contracts/posts.openapi.yaml:77` 的 `summary: 创建文章（需 Authorization: Bearer <access>）` 各加一处双引号（前者行号是现值，backlog 原记 `:210`，已被 12-18 的在制 diff 下移）。plain scalar 里含「冒号 + 空格」是 YAML 语法错误，修前这两份文件**整体进不了任何 YAML 解析器**；加引号是零契约语义变化。
+2. **为什么现在才修**：`proposal.md:61` 把「修改这两份契约的字节」列为本变更 Out of Scope，且这两份文件在工作树是他人未提交在制品，动它等于改他人在制品。本轮由用户明确授权就地修，并连带授权同步其下游守卫——授权范围止于契约面，未扩到 ranking 域其余在制改动。
+3. **新锁值（`sha256sum` 实算）**：`home-ranking` = `4ebb6934…` → `864af50625b72667b603c55a37d10cc6c7dd19e8a55367916ef184d330d42d0a`；`posts` = `ed506b9b…` → `50b8a1c58f02474a6e511390c651f1ff19a40ea2be074fce7b5ba1c2fd024c4a`。其余三份不变，`contracts/contract.lock` 第 4、5 行随之换值。
+4. **下游同步四处，缺一即红**：① `contracts/contract.lock`；② `backend/src/test/java/com/example/app/ranking/OpenApiContractTest.java:29` 的 `LOCKED_SHA256`（只换 hex、整行格式一字不动——前端 `notice-normalize.test.ts` 用正则 `LOCKED_SHA256\s*=\s*\[?\s*"([0-9a-f]{64})"` 从这里读期望值）；③ `contracts/index.md` 经 `make contract-doc` 重生成；④ 三处棘轮台账 `OpenApiDocumentSetTest.KNOWN_PARSE_DEFECTS` / `ContractLeakageScanTest.REGISTERED_UNSCANNED` / `OpenApiEndpointCoverageTest.LEDGER_UNPARSEABLE` 清空（三条都是「缺陷修好而条目不删即判红」的单向棘轮，清空是义务不是选项），并把覆盖度台账的 `hasSize(12)` 改钉 `hasSize(0)` 而非删除，使「又有契约进不了解析器」立刻显形。
+5. **修完新暴露的事实（是解除遮蔽，不是回归）**：`OpenApiDocumentSetTest` 实跑打印「解析 5 / 5 份契约，豁免 0 份」；`ContractLeakageScanTest` 里两份文件重新进入扫描范围、实测**零新泄露**（故 `REGISTERED_LEAKS` 不新增条目）；`OpenApiEndpointCoverageTest` 原被「解析不了」豁免的 **12 条** operation 转入真实比对并**全部命中实现**，实测缺口由 35 条降为 **23 条**（= 成因二 15 + 成因三 8），与台账两向恰等。
+6. **验证**：`make contract-check` → **BUILD SUCCESS，Tests run: 45, Failures: 0, Errors: 0**；前端 `npx vitest run src/__tests__/notice-normalize.test.ts` → **31/31 绿**（含 S3「contracts/ 逐字节不变」那条跨语言锁断言）。另做反向实测一次：往 `contracts/index.md` 注入一行脏数据后 `make contract-check` 立刻判红（`OpenApiIndexTest` 报「入库 60 行，生成 58 行」）且不自我修复，证明 Scenario「改契约未重生成文档即判红」真的有牙。
+7. **本条未做**：`RankingViewKeySetTest` 的「锚点唯一 + 块尾缩进回落」手工切片未回退成真解析（该测试自己的注释已写明切片在契约修好后照样工作，非红灯，属过渡做法到期，留作独立动作）；backlog 的 `close-contract-additional-properties-asymmetry` 前置条件①就此解除，但本条未顺手做——它要翻四份契约的锁，须各域作者点头。

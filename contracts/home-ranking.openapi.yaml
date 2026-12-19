@@ -12,9 +12,10 @@ paths:
   /api/home/top-spots:
     get:
       operationId: getTopSpots
-      summary: 七日热门景点榜（views_7d 聚合 + editorial 覆盖）
+      summary: 热门景点榜（views_7d / rating / favorite_count 三维 + editorial 覆盖）
       parameters:
         - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
       responses:
         '200':
           description: 榜单数组；冷启动（无任何数据）为空数组而非 404
@@ -189,6 +190,19 @@ components:
         maximum: 20
         default: 10
       description: 缺省 10；非整数或越界一律 INVALID_LIMIT（不回落默认值）
+    Sort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [views, rating, favorites]
+        default: views
+      description: >
+        景点榜排序维度（homepage-top-spots-multi-sort）：views=七日热度（缺省，与改造前行为一致）、
+        rating=评分、favorites=收藏数。缺席/空白落默认 views（「没给」），非枚举值一律
+        INVALID_SORT 422（「给错」不回落，与 Limit 同口径）；同分裁决 views_7d DESC、再同 spot_id ASC。
+        三维度各占一条 300s 缓存键，互不失效。
   responses:
     Unauthorized:
       description: token 缺失/错误，或服务端未配置 token（fail-closed）
@@ -207,7 +221,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: SLOT_NOT_FOUND
-            detail: recommend slot not found: 42
+            detail: "recommend slot not found: 42"
     InvalidRequest:
       description: 输入非法；error 为封闭错误码，detail 为人读说明，失败请求零副作用
       content:
@@ -225,6 +239,8 @@ components:
               value: {error: ITEM_NOT_FOUND, detail: "实体不存在"}
             invalid_slot_key:
               value: {error: INVALID_SLOT_KEY, detail: "slot_key 不在枚举内"}
+            invalid_sort:
+              value: {error: INVALID_SORT, detail: "sort 必须是 views|rating|favorites 之一，收到：views7d"}
   schemas:
     Error:
       type: object
@@ -241,6 +257,7 @@ components:
             - INVALID_TIME_WINDOW
             - ITEM_NOT_FOUND
             - INVALID_SLOT_KEY
+            - INVALID_SORT
         detail:
           type: string
     RankedFields:
@@ -258,12 +275,23 @@ components:
       allOf:
         - $ref: '#/components/schemas/RankedFields'
         - type: object
-          required: [spot_id, title, views_7d]
+          required: [spot_id, title, views_7d, rating, favorite_count]
           properties:
             spot_id:
               type: string
               description: 字符串承载（前端 JS number 精度防御），值为雪花/自增 id 的十进制文本
               example: "88"
+            slug:
+              type: string
+              nullable: true
+              description: >
+                景点的对外定位符，站内详情页 URL `/spots/{slug}` 的唯一组成段（V10 spot.slug 直列，
+                唯一防线是 uk_spot_slug）。与 cities.slug 同语义：不透明、MUST NOT 定义格式规则，
+                查不到即与「从未存在」合流（CityService.detail 的在册裁决同族）。
+                null = 该行尚无对外定位符（V10 可空加列，存量行拿不出真值），消费侧据此不出链接，
+                MUST NOT 回退成 spot_id 的文本——那会让两种 URL 形态同时对外可见。
+                非 required：存量行与尚未回填的库都读得到 null。
+              example: "west-lake"
             title:
               type: string
             title_en:
@@ -277,6 +305,18 @@ components:
               type: integer
               format: int64
               description: 窗口锚定 anchor=min(max(stat_date), T-1)、含 7 个聚合日、多 guide 求和
+            rating:
+              type: number
+              format: float
+              minimum: 0
+              maximum: 5
+              description: >
+                平均评分，0.0–5.0 一位小数（V7 spot.rating 直列）；未评分=0.0。
+                评价明细域未建，写侧接管前取值由 SQL/种子维护（favorite_count 同此承载口径）
+            favorite_count:
+              type: integer
+              format: int64
+              description: 收藏数（V7 spot.favorite_count 反规范化计数列，reply_count 先例同款）
     HotPostItem:
       allOf:
         - $ref: '#/components/schemas/RankedFields'

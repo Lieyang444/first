@@ -1,0 +1,1357 @@
+# attraction 域公开 HTTP 契约（change: add-attractions-module §3.1，读面 + 写面 + 管理面两批已齐）。
+#
+# 【本文件的机器真值在哪里】键名、键数、键序、可空性、数字与时间格式的真值不是本文件，而是
+#   backend/src/test/java/com/example/app/attraction/AttractionWireGoldenTest.java 里五份金样
+#   （实测响应体的逐字节锁）：LIST_GOLDEN（列表体：五键外壳 + 两个十二键摘要）、
+#   DETAIL_GOLDEN（详情体十七键，含 posts 元素三键）、RANKING_GOLDEN（一键外壳 + 两个十二键元素）、
+#   FIELD_ERROR_GOLDEN（400 字段错体）、NOT_FOUND_GOLDEN（404 体）。
+#   改本文件里任何一个键名 MUST 同时改那五份金样，否则本文件与实现立刻分叉。
+#   视图侧的键序承诺锁在 AttractionViews 的 record 声明序（design「键集」表是同一份）。
+#
+# 【本文件的批次边界】§3.1 分两批写，两批均已落盘：读面批次落三条 GET；写面批次（2026-12-18）
+#   按**盘上 controller** 追加凭据写面与管理面。本文件现在覆盖本域全部对外方法：
+#   **8 条路径 / 11 个方法**，逐条对应盘上三个 controller——
+#   AttractionController（GET /api/attractions、GET /api/attractions/ranking、GET /api/attractions/{id}）、
+#   AttractionEngagementController（@RequestMapping :53 的 /api/attractions/{id} 下
+#   PUT /rating:67、DELETE /rating:80、GET /bookmark:92、PUT /bookmark:104）、
+#   AttractionAdminController（@RequestMapping :39 的 /api/admin/attractions 下
+#   POST :55、PUT /{id}:68、PUT /{id}/posts/{postId}:81、DELETE /{id}/posts/{postId}:88）。
+#   方法清单以 controller 为准而不是以「凑够几条」为准：初稿「九条端点」是按已裁决删除的
+#   DELETE .../bookmark 数的，不是判据，本契约里不会出现那条（收藏面只有 GET + 带布尔体的 PUT）。
+#   两批齐 ⇒ info.version 升 1.0.0。
+#
+# 【401 有两个生产者，本文件不抹平这个不一致（既有事实，不是疏漏）】
+#   ① 凭据写面三个写动作的 401：post/CurrentUserArgumentResolver 在进 handler 方法体之前认不出人，
+#      异常由 AttractionApiAdvice 换成本域 AttractionReject.UNAUTHENTICATED（AttractionReject.java:50）
+#      ——体是 {"error":"UNAUTHENTICATED","detail":"缺少或无效的访问令牌"}，中文文案，走 advice。
+#   ② 管理面四条端点的 401：ranking/AdminAuthFilter.java:36 在 servlet 层 response.getWriter().write
+#      写死 {"error":"UNAUTHORIZED","detail":"missing or invalid admin token"}——英文文案，
+#      **不进 Spring、不进本域 advice**，同一条路径上永远不可能有两个 401 生产者。
+#   两份体的键形恰好同为 error → detail 两键，但取值、语种、产生组件、凭据（Authorization: Bearer
+#   与 X-Admin-Token）全不同，所以本契约把它们**分别声明**在每个端点的 401 响应里并各自点名产生它的
+#   组件；AttractionError.error 的枚举因此是三个取值（NOT_FOUND / UNAUTHENTICATED / UNAUTHORIZED）
+#   而不是一个。MUST NOT 为了「看起来统一」把管理面那条折进本域错误码：那需要一个能打得到的 handler，
+#   而那条路径根本到不了 advice（AttractionAdminController 类注：鉴权在本类一个字都不写，是裁决）。
+#
+# 【为什么所有查询参数都声明成 type: string】controller 七个查询参数全部是
+#   String + required=false、一个 defaultValue 都不写（AttractionController:68-91），缺省值与
+#   边界只住在 AttractionRules 的 static final 常量里（一份真值，被规则层单测与本文件共同引用）。
+#   声明成 integer 会让消费方以为越界与非数字能走框架的类型转换 400——实际那是本域自己的
+#   400 字段错体 {"errors":{"<字段>":"<中文文案>"}}。手法逐字沿用 contracts/city.openapi.yaml:28-33
+#   （limit 原始字符串接收）与 PostController:47-56。
+openapi: 3.0.3
+info:
+  title: attraction API
+  version: 1.0.0
+  description: |
+    景点域公开 HTTP 出口，三面：
+      读面三条 GET（全部匿名 200，无鉴权门槛）；
+      凭据写面四条（PUT+DELETE /rating、GET+PUT /bookmark，路径前缀 /api/attractions/{id}）——
+        其中三个**写**动作要 Authorization: Bearer <access>，读收藏态那条仍是公开读；
+      管理面四条（前缀 /api/admin/attractions）——由 X-Admin-Token 在 servlet 层门禁。
+    attraction 表是「景点」唯一真值：city_id 只引用 cities.id（无库级外键，归属完整性由应用层
+    存在性校验承担），对外同时带出 citySlug/cityName 两个展示件。
+
+    读面的状态码只有三档，读面三条只声明这三档，不虚构其他档：
+      200 成功；
+      400 查询参数解析失败（列表 / 排行），体为 {"errors":{"<字段>":"<文案>"}}，恰点名一个字段；
+      404 详情的「取不到这一行」（草稿、不存在、路径 id 非法三种成因合流成逐字节相同的一份体）。
+
+    读面三条 MUST NOT 补 201/204/401/403 之类的档：本域读面一条都不产生。
+    匿名可读有机器正证（链上少那条 permitAll 这三条就是 401/403 而不是 200），
+    读面没有任何 204 分支——「声明了却永远不会发生（或反之 404）的状态码」正是
+    contracts/posts.openapi.yaml:176 那条在册错位的形态，本契约各端点只声明**盘上真能产生的档**。
+
+    写面与管理面的档位规则（逐条落在各端点的 responses 里，这里给出口径）：
+      400 恒为 {"errors":{"<字段>":"<中文文案>"}}——字段级失败与「体根本解析不成对象」共用这一形状，
+        后者的字段名是 body（AttractionApiAdvice:118-122）；401/404 恒为 {"error":…,"detail":…} 两键；
+        两种外壳在同一域内不混用；
+      {id} 是资源标识，它的任何失败（非数字、超 long、小于 1、行不存在）一律 404，
+        且那份体与读面的 404 逐字节相同；**请求本次携带的值**（查询参数、请求体的键、postId）
+        失败才 400 点名那个字段——给 {id} 造一个格式专用 400 等于造一台未发布内容的存在性探测机；
+      管理面的闸门只看「那一行在不在」，**草稿在管理面不 404**（管理员维护的正是未发布内容），
+        这与读面「草稿折进 404」是同一条 SQL 上差一个 filter 的两个承诺；
+      成功码：POST 新建 201、其余有体的成功 200、两条关联端点 204 无体（ResponseEntity<Void>）。
+
+    本域没有任何端点产生 409，MUST NOT 在本契约里预写 409 响应：AttractionReject 里根本没有那个
+    常量（重复打分是「改分」200、重复收藏是幂等 200、重复关联走库侧复合主键的 UPDATE 分支 204、
+    重复解除影响 0 行也算 204），预写一条打不到的档和声明一条不存在的端点是同一类错误。
+
+    401 有两个互不通用的生产者（凭据写面走本域 AttractionReject.UNAUTHENTICATED、中文文案；
+    管理面由 ranking/AdminAuthFilter:36 在 servlet 层写死 UNAUTHORIZED + 英文文案，不进 advice）。
+    这是既有事实，本契约分别声明、各自注明来源，详见文件头注。
+
+    本契约不含首页榜单（spot 表，见 home-ranking 契约；spot 与 attraction 并存是有意的中间态，
+    收敛登记在 backlog reconcile-spot-with-attraction）。
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: attraction
+    description: 景点公开读（列表 / 详情 / 排行），匿名可读。
+  - name: attraction-engagement
+    description: |
+      调用者自己的评分与收藏（/api/attractions/{id}/rating、/api/attractions/{id}/bookmark）。
+      三个写动作要 Bearer 凭据、收藏状态 GET 公开读；四条都是「状态」而非「事件」，全部幂等。
+  - name: attraction-admin
+    description: |
+      景点管理面（/api/admin/attractions**）：新建、整体替换、关联/解除帖子。
+      X-Admin-Token 由 ranking/AdminAuthFilter 在 servlet 层门禁，本域代码里没有任何鉴权判定。
+paths:
+  /api/attractions:
+    get:
+      tags: [attraction]
+      summary: 景点列表（偏移/游标二选一翻页；筛选下没有匹配行时 items 是空数组，不是 404）
+      description: |
+        出参是五键外壳 `items`/`offset`/`pageSize`/`total`/`nextCursor`，元素是摘要十二键
+        （design「键集」表逐字：`id` `name` `nameZh` `coverImage` `tags` `status` `cityId`
+        `citySlug` `cityName` `ratingAvg` `ratingCount` `bookmarkCount`；键序即声明序，
+        机器真值 AttractionWireGoldenTest.LIST_GOLDEN）。
+
+        **本端点的页宽参数叫 `pageSize`（1..100，缺省 20），不叫 `limit`。**
+        `limit` 只存在于 `/api/attractions/ranking`，而且边界不同（1..20，缺省 10）——
+        两个界刻意不共用常量（列表的 1..100 是本域自己的页宽界，排行的 1..20 抄首页榜单在册界），
+        合并成一个共享常量就让两个端点各自的承诺再也不能各改各的。把 `limit` 发到这里不会
+        被当成 pageSize：它不是本端点的参数，会被静默忽略（页宽仍按缺省 20），因此本契约
+        MUST NOT 出现 `limit` 误用于列表的写法。
+
+        校验顺序固定 `pageSize` → `sort` → `cityId` → 翻页模式判定，**一次只报一个字段**
+        （`errors` 恰一键，键名就是收到的查询参数名）。顺序是承重的：坏 `sort` + 坏 `cursor`
+        的组合会先报 `sort`（先解出排序，才能判「这个排序配不配游标」）。
+
+        两种翻页模式**二选一**：带 `cursor` 就是游标模式，此时 `offset` 不许同时出现（400 点名
+        `cursor`，不做「两个都给就用其中一个」的静默）；`cursor` 只配 `createdAt` 排序，
+        其余四个排序是聚合值排序、没有稳定游标可寻（400 点名 `cursor`）。
+
+        空结果（含未知 `cityId`）是「回答了一个问题」而不是「没答上」：外壳五键齐全、
+        `items` 为 `[]`、`total` 为 `0`、`nextCursor` 为 `null`，MUST NOT 折成 404。
+
+        —— 与并发前端单元 add-spots-list-page 的差异登记（六项全文见本段与相关组件的 description；
+        口径是**后端不迁就**，这里是登记差异不是修 bug）：见 ①②③④⑤⑥ 各条，
+        ① 在 `AttractionSummaryView.nameZh`、② 在 `cityId` 参数、③ 在 `AttractionSummaryView.tags`、
+        ④ 在 `AttractionSummaryView.coverImage`、⑤ 在 `pageSize` 参数、⑥ 在 `nextCursor` 键。
+      parameters:
+        - name: pageSize
+          in: query
+          required: false
+          description: |
+            页宽，原始字符串接收。`1..100`，缺省 `20`（AttractionRules.PAGE_SIZE_MIN/MAX/DEFAULT）。
+            非数字或越界 ⇒ 400，`errors` 的键是 `pageSize`，文案回显收到的值
+            （形如「pageSize 必须在 1 到 100 之间，当前 101」）。
+            **本端点没有 `limit` 参数**；`limit` 是 `/api/attractions/ranking` 的参数且界是 1..20。
+
+            【与前端差异 ⑤（页宽）】前端缺省 6、上限 50
+            （frontend/src/content/mock-spots.ts:37-38 `SPOT_PAGE_SIZE = 6` / `PAGE_SIZE_MAX = 50`，
+            超界在 :265-266 自己的 clamp 里退回 6）。后端缺省 20、上限 100。
+            两边各管各的入口：前端传 50 在后端是**合法请求**（也是 200），
+            后端 MUST NOT 因「前端只会要 6」而收紧；前端把 101 发到自己那里会被 clamp 成 6，
+            直接发给后端则是 400。两侧互不迁就，本契约不改这两个界。
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: |
+            排序键，缺省 `createdAt`。合法取值恰六个（AttractionSort 的 wire 值，逐字）：
+            `createdAt`、`rating`、`reviews`、`name`、`bookmarkCount`、`popularity`。
+            表外值 ⇒ 400，`errors` 的键是 `sort`，文案逐字列出这六个取值并回显收到的值。
+            大小写敏感、不替调用方猜（`Rating` 是 400 不是 `rating`）。
+            只有 `createdAt` 支持 `cursor` 翻页：其余四个（`rating`/`reviews`/`name`/`bookmarkCount`）
+            与 `popularity` 是聚合值排序，行序会随互动变化，游标无法稳定寻位 ⇒ 那种组合 400。
+            注：前端的三个排序入口 `rating`/`reviews`/`name`（mock-spots.ts:32）都在本枚举内
+            （排序两项已裁决补进 D-5，不再是差异）。
+          schema:
+            type: string
+        - name: cityId
+          in: query
+          required: false
+          description: |
+            城市筛选，**BIGINT**（`cities.id`），原始字符串接收；缺省或空串 = 不过滤。
+            非数字 ⇒ 400 点名 `cityId`；小于 1 ⇒ 400 点名 `cityId`
+            （文案「cityId 必须是从 1 开始的城市 id，当前 …」）。
+            **未知的 `cityId`（格式合法但库里没有这座城市）不是 404**：这一条筛选条件就是
+            「零行匹配」，响应是 200 + `items: []` + `total: 0`，与「筛选下无结果」同一条理由。
+
+            【与前端差异 ②（城市维度）】前端的城市维度是**6 个硬编码 slug 的枚举**
+            （mock-spots.ts:13-20 `SPOT_CITIES`：beijing/shanghai/xian/chengdu/guilin/hangzhou，
+            :44 zod `z.enum(...)`，筛选按 slug 比较 :262）；后端是 `cityId` BIGINT 筛选 +
+            响应带 `citySlug`/`cityName`。联调两条路：要么给列表**新增** `citySlug` 入参
+            （当前 design 无此项 ⇒ 属**新增裁决**，本单元 MUST NOT 自行加这个参数，
+            本契约也未声明它），要么前端改传 id（城市 id 可从 `cities` 侧拿，或从响应里
+            `citySlug`/`cityName` 之外的 `cityId` 件拿）。此处只登记、不做裁决。
+          schema:
+            type: string
+        - name: offset
+          in: query
+          required: false
+          description: |
+            偏移翻页的行数，原始字符串接收；`>= 0`（AttractionRules.OFFSET_MIN），缺省 `0`，
+            无上限（越界的正偏移是合法请求，结果是 `items: []` 而不是 400/404）。
+            非数字或小于 0 ⇒ 400 点名 `offset`。
+            与 `cursor` **互斥**：同时给 ⇒ 400 且点名 `cursor`（判据落在「谁带了用不上的东西」）。
+            游标模式下响应的 `offset` 是 `null`（这一页没有偏移这件事是事实，写 0 等于宣称
+            「这是第 0 行开始的一页」）。
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          description: |
+            游标续拉，值必须是**上一次响应里 `nextCursor` 的原文**：线上形态
+            `v1.` + base64url(`<epochMilli>:<id>`)，无填充。前缀不对 / base64 解不开 /
+            段数或数字不合法 ⇒ 400 点名 `cursor`，文案「游标无效，请使用上一次响应返回的 nextCursor」。
+            与 `offset` 互斥；只配 `sort=createdAt`（表外组合 400 点名 `cursor`）。
+            调用方 MUST NOT 自己拼游标：它是不可变行的位置凭据，形状是内部实现细节，
+            只有本域返回的原文保证可解。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 列表页外壳（五键恒定，可空键在位）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionListPageView'
+        '400':
+          description: |
+            查询参数解析失败。体恰一键，键名依次可能是 `pageSize`、`sort`、`cityId`、
+            `cursor`、`offset`（按上面的校验顺序，一次只报第一个）。
+            本端点无 401（公开读）、无 404（空结果不是 404）、无 204（无体响应在本域不存在）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+  /api/attractions/ranking:
+    get:
+      tags: [attraction]
+      summary: 景点 Top N 排行（一键外壳 {items:[…]}；无数据时 items 是空数组，不是 404）
+      description: |
+        出参是**一键外壳** `items`，元素是排行十二键 = 摘要十二键**去掉 `status`**、
+        在**最前**追加 `rank`（design「键集」表逐字：`rank` `id` `name` `nameZh` `coverImage`
+        `tags` `cityId` `citySlug` `cityName` `ratingAvg` `ratingCount` `bookmarkCount`；
+        机器真值 AttractionWireGoldenTest.RANKING_GOLDEN）。
+        排行外壳与列表外壳**是两个不同的壳**：共用一个 record 就得让某个端点带着永远为 null 的
+        四个键出去，那是把两个端点各自的承诺糊成一份最大公倍数。
+
+        本端点用 `limit`（1..20，缺省 10）而**不是** `pageSize`——`pageSize`（1..100）是
+        `/api/attractions` 的参数，两个界刻意不同、刻意不共用常量。
+        本端点**没有** `sort`/`cityId`/`offset`/`cursor`：排行口径由 `by` 表达，
+        Top N 语义下没有翻页这件事。
+
+        本端点只有 200 与 400 两档：排行是聚合出口，没有「某一行取不到」的成因，
+        零行是 `items: []` 而不是 404；也 MUST NOT 声明 404/401/204。
+      parameters:
+        - name: by
+          in: query
+          required: false
+          description: |
+            排行口径，缺省 `rating`。合法取值恰三个（AttractionRankingBy 的 wire 值，逐字）：
+            `rating`（按评分均值）、`popularity`（按 7 日真实浏览量窗口）、
+            `bookmark`（按收藏数）。表外值 ⇒ 400，`errors` 的键是 `by`，
+            文案逐字列出这三个取值并回显收到的值。大小写敏感。
+            参数名是 `by` 不是 `sort`：本域 `sort` 的六个取值与这里的三个不是同一套枚举，
+            共用一个参数名会让两个端点各自的封闭集合再也无法各改各的。
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: |
+            取前 N 条，原始字符串接收。`1..20`，缺省 `10`（AttractionRules.RANKING_LIMIT_MIN/MAX/DEFAULT）。
+            非数字或越界 ⇒ 400 点名 `limit`，实测文案与金样逐字节：
+            `{"errors":{"limit":"limit 必须在 1 到 20 之间，当前 0"}}`（AttractionWireGoldenTest.FIELD_ERROR_GOLDEN）。
+            **这条边界只属于本端点**：列表的页宽是 `pageSize` 1..100，
+            把这里的 20 当成列表的上限、或把 `limit` 发到 `/api/attractions` 都是错的。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 排行外壳（一键）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionRankingView'
+        '400':
+          description: |
+            `by` 表外或 `limit` 非数字/越界；体恰一键，键名是 `by` 或 `limit`。
+            本端点无 401、无 404、无 204。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+  /api/attractions/{id}:
+    get:
+      tags: [attraction]
+      summary: 景点详情（十七键全量；草稿、不存在、id 非法三种成因合流为逐字节相同的同一个 404）
+      description: |
+        出参是十七键：摘要十二键**原序在前**，追加
+        `description` `gallery` `createdAt` `updatedAt` `posts`
+        （design「键集」表逐字；机器真值 AttractionWireGoldenTest.DETAIL_GOLDEN）。
+        `posts` 元素恰三键 `id` `title` `coverUrl`，恒为数组（无关联时 `[]`，消费侧可无条件遍历）。
+
+        详情里**没有** `viewCount`：热度只在排行口径里对外承诺，
+        不给详情页一份「显示 0 热度」的误导性既有承诺。
+
+        `{id}` 与查询参数分属两个档位：查询参数是「可以改对了再来」的输入，失败 ⇒ 400 点名该字段；
+        `{id}` 是资源标识，它的**任何**失败——非数字、超出 `long`、小于 1、这一行不存在、
+        存在但是草稿（`status='draft'`）——都进**同一个** 404，响应体逐字节相同
+        （`{"error":"NOT_FOUND","detail":"未找到该景点"}`）。
+        所以这里不会出现 400：给 `{id}` 造一个「格式错」专用状态码，等于承认我们区分了
+        「格式错」与「不存在」，那是一台给未发布内容用的存在性探测机。
+        本端点也无 401（公开读）、无 204。
+
+        路由上 `/api/attractions/ranking` 的字面量段排在模板段 `{id}` 之前（Spring 图案比较器），
+        所以 `/api/attractions/ranking` 稳定命中排行、不会变成一个「id 为 ranking 的详情请求」
+        （那样它会静默变成一个 404，一个没有任何症状的失守）。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: |
+            景点 id，`BIGINT` 的十进制文本，最小 1。声明为 string 是有意的：这一位由服务端手解，
+            任何解不出合法 id 的原文都折进 404（不是框架类型转换的 400），
+            写成 `type: integer` 会让消费方以为 `/api/attractions/abc` 会走 400。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 详情视图（十七键，可空键在位）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionDetailView'
+        '404':
+          description: |
+            NOT_FOUND。草稿 / 不存在 / id 非法三种成因的响应体逐字节相同（同形防探测），
+            机器真值 AttractionWireGoldenTest.NOT_FOUND_GOLDEN。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+  /api/attractions/{id}/rating:
+    put:
+      tags: [attraction-engagement]
+      summary: 打分 1..5（同一人重复 PUT 是**改分**不是加票）；需 Bearer 凭据
+      description: |
+        出参恰三键 `value`/`ratingAvg`/`ratingCount`（`AttractionRatingView`，声明序 = wire 序）。
+        `value` 在这里是**刚写进去的那个 1..5**。
+
+        评分面刻意不写 204、也不写 201：调用方要的是「改完之后的聚合反馈」，重算后的均值与人数
+        只有服务端知道，让客户端拿旧值自己加权重算等于把同一条口径发出去两份（同域先例
+        `PostVoteController#cast` 返回完整态而不是 204）。
+
+        **失败先后是 401 → 404 → 400**，这个顺序不是巧合：`CurrentUser` 是**参数形状**，
+        由解析器在 `readableId(id)` 之前解析完，认不出人就在进方法体之前失败。
+        所以「匿名 + 一条根本不存在的景点」回的是 401，而那份 401 的 `detail` 不提 id，
+        未发布内容不会因为「先 401 后 404」这个顺序而多出一个可读数的信号。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: |
+            景点 id，与 `GET /api/attractions/{id}` 的 `{id}` 同一颗闸门（`AttractionRules.resourceId`）：
+            手解，任何解不出的原文折进同一个 404，本端点没有「格式错的 id」专用 400。
+            但匿名调用者永远先撞上 401、撞不到这颗闸门（见上面的失败先后）。
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttractionRatingRequest'
+      responses:
+        '200':
+          description: 刚写进去的分 + 改完之后的聚合（三键恒定在位）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionRatingView'
+        '400':
+          description: |
+            两种成因同一个外壳：① `value` 不是整数节点（缺键 / 显式 null / 字符串 / 小数 / 布尔）
+            或越界（0、6、负数）⇒ 点名 `value`；② 请求体根本解析不成 JSON 对象（空体、非 JSON 文本、
+            整个体写成标量）⇒ 点名 `body`。`errors` 恰一键。
+            非整数与越界走同一条字段错路径：两个请求体的键都刻意收成未绑定的 `JsonNode`，
+            Jackson 不会抢先在这里失败，所以本域不会出现框架默认的 `timestamp/status/path` 外壳。
+            本端点无 403、无 409、无 204。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: |
+            凭据缺失或认不出：`{"error":"UNAUTHENTICATED","detail":"缺少或无效的访问令牌"}`。
+            **产生组件**：`post/CurrentUserArgumentResolver`（进 handler 之前）→ `AttractionApiAdvice`
+            换成 `AttractionReject.UNAUTHENTICATED`（`AttractionReject.java:50`，中文文案的唯一出处）。
+            与管理面那条 401 不是同一个生产者，码与文案都不同（见文件头注）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: |
+            景点读不到（不存在 / 是草稿 / id 解不出）：与公开读逐字节相同的
+            `{"error":"NOT_FOUND","detail":"未找到该景点"}`（同一条 `readableRow` 闸门，
+            读面与用户写面不可能各自漂出一种「读得到」的定义）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+    delete:
+      tags: [attraction-engagement]
+      summary: 撤掉调用者自己那一行评分；幂等——从没打过也 200；需 Bearer 凭据
+      description: |
+        撤分是一个真实的用户动作，所以它有自己那条 `DELETE`（收藏面没有，见
+        `/api/attractions/{id}/bookmark`），而它的响应仍是那三键、与 PUT 同形：
+        `value` 恒为 `0`（`AttractionRatingView.RATING_ABSENT`，意思是「我现在对这条景点没有评分」），
+        另两键是**删完之后**的真值。取 0 而不省键也不出 null：键集恒定是对消费侧唯一的结构承诺，
+        而 0 落在 1..5 之外，不可能和一次真实打分混淆。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 同 `PUT` 的 `{id}`（同一颗闸门、同一个 404）。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: |
+            三键，`value` 恒 0。幂等：调用者本来没有评分时也是 200（不是 404、不是 204）——
+            「我现在没有评分」这句真话在删之前和删之后是同一份体。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionRatingView'
+        '401':
+          description: |
+            凭据缺失或认不出，体与 `PUT` 的 401 逐字相同（同一个 `AttractionReject.UNAUTHENTICATED`）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: 景点读不到，体与读面的 404 逐字节相同。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+  /api/attractions/{id}/bookmark:
+    get:
+      tags: [attraction-engagement]
+      summary: 我自己的收藏状态（**公开读**：匿名也是 200 false，不是 401）
+      description: |
+        出参**恰一键** `{"bookmarked": …}`（`AttractionBookmarkView`）。
+        匿名、令牌认不出、登录了但没收藏过——三种情况逐字同形，都是 `false`，形状不分岔。
+        这条豁免是裁决：详情页的收藏按钮要在登录之前就能画出未选中态，所以声明的是
+        `OptionalCurrentUser` 而不是 `CurrentUser`（`AttractionEngagementController:93-95`）。
+        前端已把「恰一键」钉成判据（`attraction-engagement-bff.test.ts` 的
+        `toEqual({bookmarked:false})`）⇒ **多带一个键就是打破一条已绿的用例**：
+        `bookmarkCount` 不在这里（它是摘要/详情十二键里的承诺），状态端点只答「我自己收藏了没有」。
+
+        本端点只有 200 与 404 两档：读收藏态不需要知道你是谁（无 401），本请求不携带任何
+        可校验的载荷（无 400），也没有任何无体分支（无 204）。读不到景点就读不到它的收藏态 ⇒ 404。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 同上（`AttractionRules.resourceId`，任何失败折进 404）。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 恰一键；三种「没有收藏」的成因逐字同形
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionBookmarkView'
+        '404':
+          description: 景点读不到，体与读面的 404 逐字节相同。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+    put:
+      tags: [attraction-engagement]
+      summary: 置收藏态（取消收藏就是 {"bookmarked":false} 那一次 PUT）；需 Bearer 凭据
+      description: |
+        收藏面是「一个人对一条景点」的**状态**，不是「一次收藏事件」，所以它是 GET + 带布尔体的 PUT、
+        **没有 `DELETE`**：用动词表达就有「第二次 DELETE 没有东西可删，只能报 404 或者假装 204」
+        这条不可靠，而 PUT 一个终态天然幂等（重复提交同一意图，响应逐字相同）。
+        那条 `DELETE /api/attractions/{id}/bookmark` 是初稿里有、已裁决删除的形状，
+        **本契约不会出现它，也不会有任何一端实现它**。
+
+        出参与 GET 同形（恰一键，回的是刚置成的那个值）。失败先后同 `PUT /rating`：401 → 404 → 400。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 同上（`AttractionRules.resourceId`，任何失败折进 404）。
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttractionBookmarkRequest'
+      responses:
+        '200':
+          description: 恰一键，`bookmarked` 是刚置成的那个值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionBookmarkView'
+        '400':
+          description: |
+            ① `bookmarked` 不是 `true`/`false` 两个字面量之一（缺键 / 显式 null / `"true"` / `1`
+            四种形状共用同一句文案）⇒ 点名 `bookmarked`；② 体解析不成 JSON 对象 ⇒ 点名 `body`。
+            **缺键为什么必须 400 而不是当成 false**：`boolean` 的缺省值是 `false`，
+            一个漏写字段的 PUT 会被读成「取消收藏」并真的按主键删掉那一行——
+            用户主动攒下的东西被静默删掉，比静默不删严重得多（`AttractionBookmarkRequest` 类注）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: |
+            凭据缺失或认不出，体与 `PUT /rating` 的 401 逐字相同
+            （`AttractionReject.UNAUTHENTICATED`；收藏的**读**豁免不适用于写）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: 景点读不到，体与读面的 404 逐字节相同。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+  /api/admin/attractions:
+    post:
+      tags: [attraction-admin]
+      summary: 新建一条景点；**落库状态恒为 draft**（体里写 published 也被丢弃），201 + 详情十七键
+      security:
+        - AdminToken: []
+      description: |
+        出参复用**同一个** `AttractionDetailView` 十七键（没有为管理面另造第三份键集），
+        刚建成的那一行 `status` 恒 `draft`、`posts` 恒 `[]`、两个时间键是服务端此刻的时钟。
+        发布是一个单独可见的动作——只有下面那条 `PUT` 能把 `status` 写成 `published`，
+        本域不存在一条语句能把未审内容直接放到公众面前。
+
+        「丢弃合法值」不等于「吞掉写错的键」：体里的 `status` 仍然先无条件验形状，
+        表外取值 ⇒ 400 点名 `status`（创建这一点都不豁免）。开关只丢掉**合法**拼写。
+
+        本端点**没有 404**：它不寻址任何既有的行，唯一可能「取不到」的是 `cityId` 指向的城市，
+        而那件事报成 400 点名 `cityId`（写入口判存在性，读面对未知 cityId 才回空页）。
+        也没有 403 / 409：门禁只有「令牌对不对」这一档，重复提交新建就是再建一行 draft（本域
+        没有幂等键，这是事实不是遗漏——要防重得先有幂等键，那属新增裁决）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttractionUpsertRequest'
+      responses:
+        '201':
+          description: |
+            详情十七键（与公开读的 `AttractionDetailView` 同一件 schema，键序逐字相同），
+            其中 `status` 是 `draft`——这也是 `AttractionDetailView.status` 的枚举为什么是两值
+            而不是读面那一个值的原因。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionDetailView'
+        '400':
+          description: |
+            字段级失败，体恰一键，字段名按这个固定顺序取第一个失败者：
+            `name` → `nameZh` → `cityId` → `description` → `coverImage` → `tags` → `gallery` → `status`
+            （`AttractionService#content` 的取值顺序就是报错顺序，一次只报一个）。
+            `cityId` 占**一格但有两道闸**：先形状（非整数、小于 1）、后存在性（`cities` 里没有这个 id），
+            两道都报在 `cityId` 上；体根本解析不成对象 ⇒ 点名 `body`。
+            `name` 与 `cityId` 是仅有的两个必填：缺 `name` 出「景点名称不能为空」、
+            缺 `cityId` 出「cityId 必须是整数，当前为空」——都是本域的 400 字段错，
+            不是框架的 bean 校验外壳。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: |
+            管理令牌缺失、不对，或服务端根本没配 admin token（fail-closed，宁拒勿放）。
+            体是 `{"error":"UNAUTHORIZED","detail":"missing or invalid admin token"}`（英文）。
+            **产生组件**：`ranking/AdminAuthFilter.java:36` 在 servlet 层直接
+            `response.getWriter().write(...)` 写死这份体——它不进 Spring、不进 `AttractionApiAdvice`，
+            本域也 MUST NOT 为它加 handler 或新错误码（同一条路径上永远不可能有两个 401 生产者）。
+            与凭据写面那条中文 401 是两件事：码不同、文案语种不同、
+            `X-Admin-Token` 与 `Authorization: Bearer` 两种凭据互不通用。本处不一致是既有事实。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+  /api/admin/attractions/{id}:
+    put:
+      tags: [attraction-admin]
+      summary: 整体替换一行的内容与状态（唯一的发布/下架入口），200 + 详情十七键
+      security:
+        - AdminToken: []
+      description: |
+        出参 `AttractionDetailView` 十七键，回的是**改完之后**重读的那一行（不是请求体的回显）。
+        两条状态口径：① `status` 给了合法值就照它改（`published` 上架、`draft` 下架）；
+        ② **缺席则保持库里那一行此刻的状态**——「只想改描述的一次 PUT」不该顺手把已发布的东西撤下来。
+        「整体替换」针对**内容字段**：没给的可选列归一为 `null` / 空数组，那是 PUT 的语义，
+        本域没有 `PATCH`。
+
+        管理面的闸门只看「那一行在不在」，**草稿在这里不 404**（管理员维护的正是未发布内容）；
+        它与读面闸门只差一个 `filter`，读的是同一条 SQL、抛的是同一个 `NOT_FOUND`，
+        所以「管理面能编辑草稿」不会顺带产出第二份 404 文案。也 MUST NOT 为管理面造一档
+        「存在但是草稿」的响应——那等于把「哪些 id 已存在但还没发布」做成可查询的清单。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: |
+            景点 id，`AttractionRules.resourceId`：非数字 / 超 long / 小于 1 / 行不存在
+            四种成因合进同一个 404（与管理面其余三条同一颗闸门 `existingId`）。
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttractionUpsertRequest'
+      responses:
+        '200':
+          description: 改完后重读的详情十七键（`status` 可以是 published 或 draft）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionDetailView'
+        '400':
+          description: |
+            与 `POST /api/admin/attractions` 的 400 逐字同形：同一个 `content(...)` 投影、
+            同一串字段顺序（`name` → `nameZh` → `cityId` → `description` → `coverImage` →
+            `tags` → `gallery` → `status`）、同一次只报第一个；体解析不成对象点名 `body`。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: 同 `/api/admin/attractions` 的 POST 401（`ranking/AdminAuthFilter:36` 写死的那份体）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: |
+            那一行不存在或 id 解不出 ⇒ 与公开读逐字节相同的 `{"error":"NOT_FOUND","detail":"未找到该景点"}`。
+            **注意草稿不在这一档**：草稿在管理面是 200，在读面才是 404，两条承诺各管各的门。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+  /api/admin/attractions/{id}/posts/{postId}:
+    put:
+      tags: [attraction-admin]
+      summary: 关联一条帖子到景点；204 无体，幂等（重复 PUT 还是 204，行数不涨）
+      security:
+        - AdminToken: []
+      description: |
+        **204 无体**是裁决不是省事：那三件（`id`/`title`/`coverUrl`）的形状已由详情的 `posts`
+        数组对外承诺，关联成功再出一遍就是第三份键集。幂等由库保证——
+        `attraction_post` 的复合主键 + `ON DUPLICATE KEY UPDATE`，第二次 PUT 走的正是那条 UPDATE
+        分支；MUST NOT 用「先查有没有这行再插」表达幂等（并发双击会各查到一个「还没有」，然后插出两行）。
+
+        **三档失败的先后：景点 404 → `postId` 格式 400 → 帖子不许关联 400。**
+        景点侧用 `existingId`（只看那一行在不在）而不是 `readableId`：管理员要挂的恰恰是还没发布的景点，
+        **草稿景点在这里挂得上**。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 景点 id（`AttractionRules.resourceId` → `existingId`，草稿不挡）；失败 ⇒ 404。
+          schema:
+            type: string
+        - name: postId
+          in: path
+          required: true
+          description: |
+            帖子 id（`AttractionRules.postId`）。它和 `{id}` **各走一个档位，这是刻意的**：
+            `{postId}` 是这次请求携带的值，格式失败 ⇒ 400 点名 `postId`；把两者对调就会
+            用一份「未找到该景点」去回应一个格式错的帖子 id，或者给读者多造一台存在性探测机。
+            两个都是手解的 `String`，都不写成 `long`——框架的类型转换会抢先失败，
+            冒出 `timestamp/status/path` 那一族本域不认的外壳。
+          schema:
+            type: string
+      responses:
+        '204':
+          description: |
+            已关联，无响应体（无 content、无 `Content-Type`）。幂等重发也是 204。
+            本域的两个 204 都在这条路径上，是盘上 `ResponseEntity.noContent()` 的正证，
+            不是 `contracts/posts.openapi.yaml:176` 那种「声明了却永远不会发生」的档。
+        '400':
+          description: |
+            点名 `postId`，两种成因合流成同一档：① 格式非法（非数字 / 小于 1）；
+            ② 这条帖子现在不能挂到景点上（不存在，或还是草稿）——文案
+            「该帖子不存在或尚未发布，无法关联」。合流是刻意的：两问都是「它现在能不能挂」，
+            拆开就多出一个「这个 post id 存在吗」的读数计，而草稿帖子的存在性归帖子域承诺。
+            本端点无请求体，所以没有 `body` 这一格。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: 同 `/api/admin/attractions` 的 POST 401（`ranking/AdminAuthFilter:36`）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: |
+            景点那一行不存在或 id 解不出（与公开读逐字节相同的那份体）。**草稿景点不 404。**
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+    delete:
+      tags: [attraction-admin]
+      summary: 解除一条关联；204 无体，影响 0 行也是 204（重复解除不报 404）
+      security:
+        - AdminToken: []
+      description: |
+        **「影响 0 行」也是成功**：重复解除同一条路径（超时重发、两个标签页各点一次）之后，
+        「这条关联现在不存在」同样是句真话，把它报成 404 就是让一次成功显示成失败。
+        所以这里不碰 DELETE 的行数，也不像 PUT 那样先问一句「这帖子还在不在」——
+        解除是一件纯粹的删除意图，帖子后来被删了还是改成草稿了，都不构成拒绝解除的理由。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 景点 id，同 PUT（`existingId`，草稿不挡）；失败 ⇒ 404。
+          schema:
+            type: string
+        - name: postId
+          in: path
+          required: true
+          description: |
+            帖子 id，同 PUT 的档位（失败 ⇒ 400 点名 `postId`）。与 PUT 的**唯一**差别：
+            这里只有「格式非法」这一档 400，没有「帖子不能关联」那一档——解除不问帖子现在是什么状态。
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 关联已不存在（本来就没有也是 204），无响应体
+        '400':
+          description: 点名 `postId` 的格式非法一种成因（本端点没有「不能关联」那一档）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionFieldErrors'
+        '401':
+          description: 同 `/api/admin/attractions` 的 POST 401（`ranking/AdminAuthFilter:36`）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+        '404':
+          description: 景点那一行不存在或 id 解不出（草稿景点不 404，同 PUT）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttractionError'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: |
+        凭据写面的三个**写**动作（`PUT`/`DELETE …/rating`、`PUT …/bookmark`）要
+        `Authorization: Bearer <access>`。认不出人是**参数形状**层面的事
+        （`CurrentUser` 由 `post/CurrentUserArgumentResolver` 解析，在进方法体之前失败），
+        本域没有 Bearer 过滤器、也没有任何「有没有登录」的 if。
+        四种写法（头缺席、认不出的令牌、格式错的令牌、令牌背后没有用户）合流成同一份 401。
+        收藏状态的 `GET` **不**挂这个方案：它是公开读（`OptionalCurrentUser`），声明它是受保护的
+        就等于撤回「详情页收藏按钮要在登录前画得出未选中态」那条承诺。
+    AdminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: |
+        管理面四条端点（`/api/admin/attractions**`）的门禁，口径与
+        `contracts/home-ranking.openapi.yaml` 的 `AdminToken` 同源（同一个 filter 注册在
+        servlet 前缀 `/api/admin/*` 上，前缀匹配覆盖多段路径），fail-closed：
+        服务端未配置 admin token 时一律 401，宁拒勿放；比对走常时序比较防旁路。
+        景点域自己的代码里 MUST NOT 出现任何鉴权判定、MUST NOT 自己读这个头
+        （`AttractionAdminController` 类注：鉴权在本类一个字都不写，这是裁决不是遗漏）。
+  schemas:
+    AttractionListPageView:
+      type: object
+      description: |
+        列表外壳，恰五键、顺序 `items` → `offset` → `pageSize` → `total` → `nextCursor`
+        （record 声明序 = wire 序；金样 LIST_GOLDEN）。五键**恒定在位**，可空键出 `null` 而不省键
+        （本域所有出参都刻意不挂 `@JsonInclude(NON_NULL)`）。
+      required: [items, offset, pageSize, total, nextCursor]
+      properties:
+        items:
+          type: array
+          description: 当前页元素；无结果是空数组，不是 null、不是 404。
+          items:
+            $ref: '#/components/schemas/AttractionSummaryView'
+        offset:
+          type: integer
+          format: int64
+          nullable: true
+          description: 偏移模式回显本次偏移；**游标模式恒为 `null`**（这一页没有偏移这件事是事实）。
+        pageSize:
+          type: integer
+          format: int32
+          description: 本次生效的页宽，1..100（缺省 20）——回显的是**服务端生效值**，不是请求原文。
+        total:
+          type: integer
+          format: int64
+          description: 该筛选条件下的总行数（不是本页条数），供「读到第几条 / 一共几条」的翻页判据。
+        nextCursor:
+          type: string
+          nullable: true
+          description: |
+            续拉游标，**可空**：只在「排序支持游标（`sort=createdAt`）且真的还有下一行」时给；
+            其余排序下恒为 `null`（聚合值排序没有稳定游标可寻），最后一页也是 `null`。
+            它是 `cursor` 参数的唯一合法来源。
+
+            【与前端差异 ⑥（分页信封）】前端的信封**刻意不含** `hasMore`/`nextCursor`
+            （mock-spots.ts:63 注释：翻页判据单点归 `hasMoreSpots`，两支键迟早分叉；
+            :281-283 的判据是 `readCount < total`）。后端有 `nextCursor` ⇒ 它是**可选消费**字段：
+            前端忽略即可（继续用 `total` 与已读条数判页），MUST NOT 以为「上游漏了 hasMore」——
+            这里没有漏字段，两份判据各管各的入口，`total` 两侧都有、语义一致。
+    AttractionSummaryView:
+      type: object
+      description: |
+        列表摘要，恰十二键、顺序即声明序（design「键集」表 + 金样 LIST_GOLDEN）：
+        `id` `name` `nameZh` `coverImage` `tags` `status` `cityId` `citySlug` `cityName`
+        `ratingAvg` `ratingCount` `bookmarkCount`。十二键**全部在位**（无 `@JsonInclude(NON_NULL)`），
+        可空的只有 `nameZh`/`coverImage`/`citySlug`/`cityName` 四个。
+      required: [id, name, nameZh, coverImage, tags, status, cityId, citySlug, cityName,
+                 ratingAvg, ratingCount, bookmarkCount]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: BIGINT 主键，wire 上是 JSON number（不是前端 mock 里的 string id——那是内容层的键，不在 §3.4 六项内，映射归前端 BFF）。
+        name:
+          type: string
+          description: 对外主名（英文位），非空；上限 120（AttractionRules.NAME_MAX_LENGTH）。
+        nameZh:
+          type: string
+          nullable: true
+          description: |
+            中文名，**可空**：列 `attraction.name_zh` 可空（V8:42），空白在应用层归一为 `null`，
+            键永远在位（值是 null 而不是省键）。
+
+            【与前端差异 ①（必填 vs 可选）】前端 `spotSchema` 是 `z.string().min(1)` **必填**
+            （mock-spots.ts:43）。后端口径是「可选、空白归一 `null`」。
+            ⇒ **后端不因前端必填而收紧**（不因为前端不接受 null 就给缺中文名的行造一个假值或把它过滤掉）；
+            前端渲染须对 `null` 兜底（走占位/退英文名），或在其 BFF 映射时补默认。
+            这里登记差异，不是修 bug。
+        coverImage:
+          type: string
+          nullable: true
+          description: |
+            封面 URL，可空（无封面是显式的数据事实，展示层据此走占位）。
+
+            【与前端差异 ④（封面键名）】wire 键名**定死 `coverImage`**，而 DDL 列叫
+            `attraction.cover_url`（V8:44）——两个词不同名是有意的、已裁决：列名随 V8 落盘、
+            改列名等于篡改已执行的历史；键名 `coverImage` 是对用户原始需求里点名字段名的承诺。
+            落点：列清单具名常量保留 `cover_url`，RowMapper 里显式 `rs.getString("cover_url")`
+            填 `coverImage` 分量，类注点名这条不同名是有意的；MUST NOT 在 SQL 里写 `AS cover_image`
+            （那会造出列名/别名/键名三处各异）。
+            恰好前端也叫 `coverImage`（mock-spots.ts:47）⇒ **这条在前后端之间是对齐的**，
+            需要守的是「不要有人为了和列名一致而把键名改成 `cover_url`」。
+            反例在 `AttractionPostItem.coverUrl`（详情的 `posts` 元素）：它的源列是
+            `posts.cover_image`，与这里正好把两个词反着用——两处各自照各自的先例，
+            MUST NOT 为了「看起来一致」改任何一处。
+        tags:
+          type: array
+          description: |
+            标签，恒为数组（无标签出 `[]`）。库侧口径：**至多 10 条、单条至多 20 字符**
+            （AttractionRules.TAG_MAX_COUNT / TAG_ITEM_MAX_LENGTH）。
+
+            【与前端差异 ③（tags 双向都不兼容——六项里最危险的一条）】前端是
+            `z.array(z.string().min(1).max(24)).max(5)`（mock-spots.ts:50）：至多 5 条、单条至多 24 字符。
+            两个方向都不兼容：后端允许的第 **6..10** 条、以及前端允许而后端禁止的
+            单条 **21..24** 字符，都是「一侧合法、另一侧 zod/规则判非法」的数据。
+            **这条最危险，因为两侧各自都是绿的**：后端测试覆盖 10 条标签全绿、前端 mock 覆盖
+            5 条 24 字符全绿，炸点在联调现场（后端返回 7 条 ⇒ 前端 parse 当场抛）。
+            口径：后端不迁就，本契约不改键集与边界（10/20 是对外的承诺，不是可调参数）；
+            前端要么在其 BFF 侧截断/降级（并知道自己在丢信息），要么改自己的 schema 到 10/20
+            ——那是前端单元的裁决，本单元不代它做。
+          items:
+            type: string
+        status:
+          type: string
+          enum: [published]
+          description: |
+            发布态。读面只会出 `published`：`draft`（以及库里任何非 published 值）对所有读面
+            与「不存在」合流成同一个 404，永远不会出现在 200 响应里 ⇒ 枚举在这里是单值，
+            不是把域内的两个取值抄上来。
+        cityId:
+          type: integer
+          format: int64
+          description: 归属城市 id（`cities.id`，BIGINT，非空；无库级外键，完整性由应用层写入口校验）。
+        citySlug:
+          type: string
+          nullable: true
+          description: |
+            城市的公开定位符（`cities.slug`）。可空：`city_id` 只引用别域的 id、不建外键，
+            所以「景点行指向一个已不存在的城市」是可达状态，那时这一行仍然读得到、只是城市两列为空。
+            前端的城市枚举是它自己的 6 个 slug（差异 ②，见 `cityId` 参数），这里只是把后端真值带出去。
+        cityName:
+          type: string
+          nullable: true
+          description: 城市展示名（`cities.name`）；同 `citySlug`，城市行缺失时为 `null`。
+        ratingAvg:
+          type: number
+          format: double
+          description: |
+            评分均值，**原始算术平均、未做舍入**（`COALESCE(AVG(rating_value),0)`；D-7：MySQL 的 AVG 出
+            DECIMAL、H2 出近似数值类型，两侧 `ROUND(x,1)` 形状不一致，所以舍入不在 SQL 侧做）。
+            无人评分时是 `0`（不是 null）。金样实测形态 `5.0` / `4.7`。
+            注：前端 `rating` 的 zod 界是 0..5（mock-spots.ts:48），与本键的取值范围兼容，不在六项差异内。
+        ratingCount:
+          type: integer
+          format: int64
+          description: 评分条数（`COUNT(*)`），非负；无评分为 0。
+        bookmarkCount:
+          type: integer
+          format: int64
+          description: 收藏数（`COUNT(*)`），非负。
+    AttractionDetailView:
+      type: object
+      description: |
+        详情视图，恰十七键：摘要十二键**原序在前**，追加
+        `description` `gallery` `createdAt` `updatedAt` `posts`
+        （design「键集」表；金样 DETAIL_GOLDEN）。
+        详情与列表两套视图的重复键不算重复的真值（同一行 SQL 出），各自是各自端点的对外承诺。
+        **本件有三个产生点**：`GET /api/attractions/{id}` 的 200、`POST /api/admin/attractions` 的 201、
+        `PUT /api/admin/attractions/{id}` 的 200——键集与键序三份逐字相同（管理面复用同一件，
+        不为管理面另造第三份键集），会随产生点变化的只有 `status` 的取值（见该键的 description）。
+        本视图**没有** `viewCount`（热度只在排行口径里承诺）。
+        注：前端 `content/attractions.ts` 的详情 schema 另有 `city`/`cityZh` 两键与一个八字键的
+        `facts` 对象（ATTRACTION_FACT_KEYS）——键名映射归前端 BFF；而 `facts` 在今天后端契约里
+        无处取值（V8 无这八列、十七键里也没有它），补它属**契约变更**、不在本单元授权内，
+        已登记 backlog `attraction-facts-field-source`（design 键集段 ③）。
+      required: [id, name, nameZh, coverImage, tags, status, cityId, citySlug, cityName,
+                 ratingAvg, ratingCount, bookmarkCount,
+                 description, gallery, createdAt, updatedAt, posts]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        nameZh:
+          type: string
+          nullable: true
+          description: 同摘要侧（差异 ① 的完整说明见 `AttractionSummaryView.nameZh`）。
+        coverImage:
+          type: string
+          nullable: true
+          description: 同摘要侧（差异 ④ 的完整说明见 `AttractionSummaryView.coverImage`）。
+        tags:
+          type: array
+          items:
+            type: string
+          description: 恒为数组；库侧 ≤10 条、单条 ≤20（差异 ③ 的完整说明见 `AttractionSummaryView.tags`）。
+        status:
+          type: string
+          enum: [published, draft]
+          description: |
+            发布态。这一件的枚举比摘要侧的 `AttractionSummaryView.status`（单值 `published`）宽一格，
+            **两处不同是各自的真值、不是同一处漏改**：摘要只从读面出去，草稿在读面折进 404、
+            永远进不了 200；而这一件同时被管理面的 `POST` 201 与 `PUT` 200 复用
+            （`AttractionAdminController` 类注：两条有体的都复用 `AttractionDetailView`）——
+            新建恒 `draft`、`PUT` 可上架可下架。把这里锁成单值等于给管理面写一份
+            「声明了却永远不会发生」的响应体，正是本契约 MUST NOT 重演的那类错位。
+            消费侧的读法：从 `/api/attractions/{id}` 拿到的这一件恒 `published`；
+            从 `/api/admin/attractions**` 拿到的两个取值都可能。
+        cityId:
+          type: integer
+          format: int64
+        citySlug:
+          type: string
+          nullable: true
+        cityName:
+          type: string
+          nullable: true
+        ratingAvg:
+          type: number
+          format: double
+        ratingCount:
+          type: integer
+          format: int64
+        bookmarkCount:
+          type: integer
+          format: int64
+        description:
+          type: string
+          nullable: true
+          description: 长文描述；列 `description TEXT` 可空，上限 2000 归应用层（AttractionRules.DESCRIPTION_MAX_LENGTH）。
+        gallery:
+          type: array
+          items:
+            type: string
+          description: 图集 URL 列表，恒为数组（库内 `gallery_json TEXT DEFAULT ('[]')` 反序列化）；库侧至多 9 条。
+        createdAt:
+          type: string
+          format: date-time
+          description: |
+            创建时刻，UTC、ISO-8601、`Z` 后缀（列 `DATETIME(3)`）。金样实测形态
+            `2026-03-01T08:00:45Z`（整秒时不出小数位）。
+        updatedAt:
+          type: string
+          format: date-time
+          description: 最后改动时刻，格式同 `createdAt`。
+        posts:
+          type: array
+          description: 关联帖子，恒为数组（无关联时 `[]`，不是 null）。
+          items:
+            $ref: '#/components/schemas/AttractionPostItem'
+    AttractionPostItem:
+      type: object
+      description: |
+        详情 `posts` 的元素，恰三键、固定序 `id` → `title` → `coverUrl`（§1.6 逐字钉住，
+        照帖子域在册的关联元素形状；金样 DETAIL_GOLDEN 里两份元素）。
+      required: [id, title, coverUrl]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        coverUrl:
+          type: string
+          nullable: true
+          description: |
+            **可空**。注意这个词与摘要侧的 `coverImage` 是刻意反着用的两个键名（design 键集段 ②）：
+            本件的源列是 `posts.cover_image`，而景点封面的源列是 `attraction.cover_url`，
+            两处各自照各自的先例。MUST NOT 为了「看起来一致」把任一处改名——
+            那会同时打破 §1.6 的判据与前端已建的转发判据（金样里第二条元素就是 `"coverUrl":null`）。
+    AttractionRankingView:
+      type: object
+      description: 排行外壳，**恰一键** `items`（与列表外壳是两件不同的外壳；金样 RANKING_GOLDEN）。
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Top N 元素；无结果是空数组。
+          items:
+            $ref: '#/components/schemas/AttractionRankingItem'
+    AttractionRankingItem:
+      type: object
+      description: |
+        排行元素，恰十二键 = 摘要十二键**去掉 `status`**、在**最前**追加 `rank`
+        （design「键集」表逐字：`rank` `id` `name` `nameZh` `coverImage` `tags` `cityId`
+        `citySlug` `cityName` `ratingAvg` `ratingCount` `bookmarkCount`；金样 RANKING_GOLDEN）。
+        除 `rank` 之外各键的可空性与格式与摘要侧同名键一致（这里逐键重列，消费侧不必回头查表）。
+      required: [rank, id, name, nameZh, coverImage, tags, cityId, citySlug, cityName,
+                 ratingAvg, ratingCount, bookmarkCount]
+      properties:
+        rank:
+          type: integer
+          format: int32
+          description: 名次，从 1 起连续（同分并列由 SQL 排序决定，名次是排序结果的序号）。
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        nameZh:
+          type: string
+          nullable: true
+        coverImage:
+          type: string
+          nullable: true
+          description: 键名同摘要侧的裁决（差异 ④）；排行口径里它来自同一列 `attraction.cover_url`。
+        tags:
+          type: array
+          items:
+            type: string
+          description: 恒为数组；差异 ③ 同摘要侧。
+        cityId:
+          type: integer
+          format: int64
+        citySlug:
+          type: string
+          nullable: true
+        cityName:
+          type: string
+          nullable: true
+        ratingAvg:
+          type: number
+          format: double
+        ratingCount:
+          type: integer
+          format: int64
+        bookmarkCount:
+          type: integer
+          format: int64
+    AttractionRatingView:
+      type: object
+      description: |
+        评分面的出参，恰三键、声明序 `value` → `ratingAvg` → `ratingCount`
+        （record `AttractionRatingView`；schema 名与 record 名逐字同名，承诺在 AttractionViews:33-37）。
+        `PUT` 与 `DELETE` **共用这一件**：两问同形，消费侧只需一套读取代码。
+        三键恒定在位（本域出参一律不挂 `@JsonInclude(NON_NULL)`）。
+      required: [value, ratingAvg, ratingCount]
+      properties:
+        value:
+          type: integer
+          format: int32
+          description: |
+            **两个动词下含义不同，这一条必须读**：`PUT` 之后是刚写进去的那个 `1..5`；
+            `DELETE` 之后**恒为 `0`**（`AttractionRatingView.RATING_ABSENT`，读作「我现在对这条
+            景点没有评分」）。取 0 而不是省键、也不是出 `null`：键集恒定是对消费侧唯一的结构承诺，
+            而 0 落在 1..5 之外，不可能和一次真实打分混淆，也就不需要一个只有类型才能表达的「无」态。
+        ratingAvg:
+          type: number
+          format: double
+          description: |
+            评分均值，**已舍到一位小数**（金样形态 `4.7`）。注意它与读面摘要里的同名键
+            **口径不同**：列表/详情带出的是 SQL 的原始算术平均、未舍入（D-7），
+            而这里是打完分之后由应用层重算并舍入的那一份。同一个词、两颗口径，
+            不是同一个数——那是 D-7 的既成结论，不是分叉 bug。
+        ratingCount:
+          type: integer
+          format: int64
+          description: 评分条数，改完之后的真值；删到零人是 `0`，不是「还不知道」。
+    AttractionBookmarkView:
+      type: object
+      description: |
+        收藏面的出参，**恰一键** `bookmarked`（record `AttractionBookmarkView`）。
+        `GET` 答「我收藏了没有」、`PUT` 答「刚被置成的那个态」，两问同形。
+        匿名 / 令牌认不出 / 登录了但没收藏过三种情况都是 `false`，形状不分岔。
+        **`bookmarkCount` 刻意不在这里**：它是摘要与详情十二键里的承诺，状态端点只答调用者自己；
+        多带一个计数就是第三份键集，而前端把「恰一键」钉成了判据
+        （`frontend/src/__tests__/attraction-engagement-bff.test.ts` 的 `toEqual({bookmarked:false})`，
+        前端自己的 dev store `src/lib/dev/attraction-engagement-store.ts:275,297` 出的也是恰一键）。
+      required: [bookmarked]
+      properties:
+        bookmarked:
+          type: boolean
+          description: |
+            调用者自己对这条景点的收藏态。恒有值：匿名时是 `false`，MUST NOT 省键、MUST NOT 出 `null`
+            （详情页要在登录前画得出未选中态）。
+    AttractionRatingRequest:
+      type: object
+      description: |
+        `PUT /api/attractions/{id}/rating` 的请求体，恰一键（record `AttractionRatingRequest`；
+        schema 名与 record 名逐字同名）。键名是 `value` 而不是 `rating`：
+        把错误报在调用方没写过的键上，等于把它支去做一次二分查找。
+
+        实现把 `value` 收成**未绑定的 `JsonNode`** 而不是 `int`/`Integer`，于是「形状不对」与
+        「越界」走同一条本域 400 字段错路径（都点名 `value`），不会先在 Jackson 的类型转换处失败、
+        冒出框架默认的 `timestamp/status/path` 那种第三种外壳。
+      required: [value]
+      properties:
+        value:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+          description: |
+            只有**整数节点**能进：缺键、显式 `null`、字符串 `"4"`、小数 `4.5`、布尔这五种形状
+            ⇒ 400 点名 `value`；是整数但越界（`0`、`6`、负数）⇒ 同一档、同一字段名、不同文案。
+            这里的 `integer`/`minimum`/`maximum` 是给「该怎么发」看的，不是承诺框架替你判类型：
+            判据只住在 `AttractionRules.rating`。
+    AttractionBookmarkRequest:
+      type: object
+      description: |
+        `PUT /api/attractions/{id}/bookmark` 的请求体，恰一键（record `AttractionBookmarkRequest`；
+        schema 名与 record 名逐字同名）。**只认 `true`/`false` 两个字面量。**
+        这份体与后端 `post/BookmarkRequest`、与前端在途并发单元 add-attraction-detail-page 落下的
+        `frontend/src/app/api/attractions/[slug]/bookmark/route.ts` 的 PUT 分支**在体上逐字同形**：
+        前端也只认 `typeof body.bookmarked === "boolean"`，非布尔出
+        `{"errors":{"bookmarked":"must be boolean"}}`（`src/lib/dev/attraction-engagement-store.ts:291`），
+        与后端同一档、同一外壳、同一字段名。键名任一处改掉都会让另一处的既有判据红。
+
+        【盘上事实，登记不裁决】前端那两条路由寻址的那一段是 **`[slug]`**（路由文件名如此，
+        `route.ts:7,11,16`），本契约寻址的是 **`{id}`**（BIGINT）——动词与体两边一致，
+        只有「用什么定位一条景点」不一致。这与 §3.4 差异②是同一类问题（前端以可读标识定位、
+        后端以 id 定位），映射归前端 BFF；本批 MUST NOT 为此改后端的路径参数，也 MUST NOT
+        新增 `citySlug` 那样的 slug 入参（那属新增裁决）。
+      required: [bookmarked]
+      properties:
+        bookmarked:
+          type: boolean
+          description: |
+            `true` 收藏、`false` 取消收藏（本域没有 `DELETE …/bookmark`，取消收藏就是这一次 PUT）。
+            缺键、显式 `null`、字符串 `"true"`、数字 `1` 四种形状 ⇒ 400 点名 `bookmarked`，共用同一句文案。
+            **缺键必须是 400**：布尔的缺省值是 `false`，否则一个漏写字段的 PUT 会被读成
+            「取消收藏」并真的按主键删掉那一行——用户主动攒下的东西被静默删掉，比静默不删严重得多。
+    AttractionUpsertRequest:
+      type: object
+      description: |
+        管理面 `POST /api/admin/attractions` 与 `PUT /api/admin/attractions/{id}` **共用**的请求体：
+        八个键、同一份投影（`AttractionService#content`），两个端点的差别只在 `status` 那一行——
+        POST 丢掉合法值恒落 `draft`，PUT 认它、缺席则保持库里现值。
+
+        **本件没有同名 Java record，这是有意的**：那两个 handler 收的是未绑定的 `JsonNode`
+        （`AttractionAdminController:56`、`:70`），键的真值住在那条投影和 `AttractionRules`
+        的各字段方法里。`AttractionViews:33-37` 的「类名与契约 schema 名逐字同名」承诺管的是
+        **盘上有 record 的那些件**（上面四个 schema 就是照它起的），本件是入参、无 record 可同名，
+        带 `Request` 后缀是为了和那四个真 record 区分开。
+        MUST NOT 反过来为它造一个 record 去「对齐」：`status` 的口径要读到「这个键**缺席**」，
+        而绑定类型会把缺席和显式 null 抹成同一个值。
+
+        **校验顺序就是下面的键序**，一次只报第一个失败者（`errors` 恰一键）：
+        `name` → `nameZh` → `cityId` → `description` → `coverImage` → `tags` → `gallery` → `status`。
+        「整体替换」意味着内容字段全部由这一份体负责：没给的可选列归一为 `null` / 空数组，
+        **不保留旧值**（那是 `PATCH` 的语义，本域没有那条端点）。
+      required: [name, cityId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: |
+            对外主名（英文位），**必填**。先去首尾空白（Unicode 码点口径，含全角空格）再判
+            `1..120`（`AttractionRules.NAME_MIN_LENGTH`/`NAME_MAX_LENGTH`），入库的是去空白后的值。
+            缺键或全空白 ⇒ 400「景点名称不能为空」；超长 ⇒ 400「景点名称最多 120 个字符，当前 N 个」。
+        nameZh:
+          type: string
+          nullable: true
+          maxLength: 120
+          description: |
+            中文名，可选，上限 120（`NAME_ZH_MAX_LENGTH`）；空白在写入口归一为 `null`。
+            与前端 `spotSchema` 的必填口径不一致——差异①的完整说明见 `AttractionSummaryView.nameZh`，
+            后端不因前端必填而收紧。
+        cityId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            归属城市 id（`cities.id`），**必填**。`BIGINT`，最小 1。
+            本域手解：`3` 与 `"3"` 都收（服务层的 `text()` 对任何非容器节点取文本），
+            数组或对象 ⇒ 400「cityId必须是文本或整数」，缺键 ⇒ 400「cityId 必须是整数，当前为空」。
+            **两道闸共用这一个槽位**：先形状（非整数、小于 1）、后存在性（`cities` 里查无此 id ⇒
+            400「cityId 指向的城市不存在，当前 …」）。存在性只在写入口判：读面对未知 cityId 回空页，
+            写进去一个不存在的城市会留下一行永远关联不上城市的脏数据。
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: |
+            长文描述，可选，上限 2000（`DESCRIPTION_MAX_LENGTH`；列 `description TEXT` 可空）。
+            整体替换下没给就是清空。
+        coverImage:
+          type: string
+          nullable: true
+          maxLength: 512
+          description: |
+            封面 URL，可选，上限 512（`COVER_IMAGE_MAX_LENGTH`）。
+            **入参键名与出参键名同为 `coverImage`，而落库的列叫 `attraction.cover_url`**——
+            这条不同名是已裁决的（差异④，见 `AttractionSummaryView.coverImage`），
+            消费侧看到的两端始终是同一个词，只有列名是另一个词。
+        tags:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 10
+          description: |
+            标签，可选；缺省 ⇒ 空数组。库侧口径 **≤10 条、单条 ≤20 字符**
+            （`TAG_MAX_COUNT`/`TAG_ITEM_MAX_LENGTH`），超限 ⇒ 400 点名 `tags`。
+            与前端 zod（`max(5)` / 单条 `max(24)`）**双向都不兼容**，完整说明见差异③；
+            后端不因前端而收紧这两个界。
+        gallery:
+          type: array
+          items:
+            type: string
+            maxLength: 512
+          maxItems: 9
+          description: |
+            图集 URL 列表，可选；缺省 ⇒ 空数组。库侧口径 **≤9 条、单条 ≤512 字符**
+            （`GALLERY_MAX_COUNT`/`GALLERY_ITEM_MAX_LENGTH`）——与 `tags` 是两套界，
+            共用一个常量就让两者再也不能各改各的。归一口径与 `tags` 逐字相同。
+        status:
+          type: string
+          enum: [draft, published]
+          description: |
+            发布态，可选，**封闭集合只有这两个取值**（大小写敏感、不猜），表外值 ⇒ 400 点名
+            `status`，文案逐字列出两个合法取值并回显收到的值。DDL 侧无 CHECK，取值域是应用层事实。
+            **同一个键在两个端点上语义不同**：`POST` 里写了合法值也**被丢弃**（新建恒落 `draft`，
+            发布是另一条 `PUT` 的动作），但写错照样 400——静默吞掉一个写错的键等于向调用方宣称它生效了；
+            `PUT` 里合法值算数（`published` 上架 / `draft` 下架），**缺席则保持库里那一行此刻的状态**。
+    AttractionFieldErrors:
+      type: object
+      description: |
+        400 字段错体：外壳恰一键 `errors`，其内**恰一员**（键 = 收到的那个字段名，
+        值 = 中文文案，回显收到的值）。一次只报第一个失败字段（校验顺序见各端点）。
+        全域可能出现在这一格里的字段名，按端点分：
+          列表 `pageSize` / `sort` / `cityId` / `cursor` / `offset`；
+          排行 `by` / `limit`；
+          评分 `value`；收藏 `bookmarked`；
+          管理面内容体 `name` / `nameZh` / `cityId` / `description` / `coverImage` / `tags` /
+          `gallery` / `status`；管理面关联端点 `postId`；
+          任何带体的端点在「请求体根本解析不成 JSON 对象」时统一到 `body`
+          （`AttractionApiAdvice:118-122`，文案「请求体不是可解析的 JSON 对象」——
+          宁可复用这一形状，也不放框架默认的 `timestamp/status/path` 外壳进来，
+          那是第三种外壳而且会把内部路由结构说出去）。
+        形状由 `AttractionFieldErrors` 自带的 ValueSerializer 写出，不是 `Map` 直传。
+        金样：`{"errors":{"limit":"limit 必须在 1 到 20 之间，当前 0"}}`。
+      required: [errors]
+      properties:
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+          description: 恰一键的字段→文案映射。
+    AttractionError:
+      type: object
+      description: |
+        资源档错误体：**恰两键、固定序 `error` → `detail`**（record `AttractionError` 的声明序，
+        禁 `Map.of`——`Map.of` 的迭代序带每次 JVM 启动重取的随机盐，同一份代码两次构建可以给出
+        相反键序，§1.10 的 404 金样正是靠 record 这一条才能逐字节比）。
+        两种外壳里这是第二档；第一档（400 的 `{"errors":{…}}`）见 `AttractionFieldErrors`，
+        同域不混外壳。
+
+        **本契约里这一件由三个互不重叠的产生点写出**，取值见下面的枚举，每个端点的 401/404
+        description 各自点名是哪一个组件产的：读面与用户写面的 404、用户写面的 401 都出自
+        `AttractionReject` + `AttractionApiAdvice`（本域，中文文案）；管理面的 401 出自
+        `ranking/AdminAuthFilter:36` 在 servlet 层写死的那一行字符串——**它不是本 record 的实例**，
+        只是恰好同为 `error` → `detail` 两键、顺序相同，所以复用这一份 schema 描述；
+        键形相同而取值与语种不同是既有事实，本契约把它分别声明、不抹平（详见文件头注）。
+
+        409 不在枚举里，也没有任何端点声明它：`AttractionReject` 里没有那个常量，
+        本域所有「重复提交」都表达成 200/204（幂等 upsert 与库侧复合主键），没有任何路径能打得到 409。
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          enum: [NOT_FOUND, UNAUTHENTICATED, UNAUTHORIZED]
+          description: |
+            机器判据只依赖这个码（`detail` 不承诺稳定）。三个取值的来源**不是同一种东西**：
+              `NOT_FOUND` — 本域 `AttractionReject.NOT_FOUND`（`AttractionReject.java:33`，
+                `code()` 返回枚举 `name()`），detail `未找到该景点`。读面详情、凭据写面四条、
+                管理面四条里「那一行取不到」全部合流在这一个码上，文案不含收到的 id（防存在性探测）。
+              `UNAUTHENTICATED` — 本域 `AttractionReject.UNAUTHENTICATED`（`AttractionReject.java:50`），
+                detail `缺少或无效的访问令牌`（逐字沿用 `post/PostAccessDeniedException` 那句话，
+                同一件事在全仓是同一句话）。由 `post/CurrentUserArgumentResolver` 触发、
+                `AttractionApiAdvice` 换算，只出现在凭据写面的三个**写**动作上。
+              `UNAUTHORIZED` — **不出自本域**：`ranking/AdminAuthFilter.java:36` 在 servlet 层
+                直接写死的字符串，detail 是英文 `missing or invalid admin token`，
+                不走 `AttractionReject`、不走本域 advice。只出现在 `/api/admin/attractions**` 四条上。
+            消费侧 MUST NOT 把后两个当同义码处理：它们说的是两种不同的凭据、两扇不同的门，
+            按 `error` 分支时只有本域的 advice 那一份可以走统一的中文提示路径。
+        detail:
+          type: string
+          description: |
+            给人读的那一句，不承诺稳定性、MUST NOT 做机器判据。当前实测三种：
+            `未找到该景点`、`缺少或无效的访问令牌`（两者中文，本域）、
+            `missing or invalid admin token`（英文，管理面 filter 写死）。前两个 MUST NOT 含 id。

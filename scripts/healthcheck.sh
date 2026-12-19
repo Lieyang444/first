@@ -14,7 +14,7 @@ DOCTOR_ROOT="$ROOT" bash "$SCRIPT_DIR/doctor.sh" || { fails=$((fails+1)); }
 
 # 2. 命令面检查：注册 target 必须存在（make -n 可解析）；缺失记 WARN 不阻塞
 echo "== 命令面检查 =="
-for t in setup doctor test build dev-backend dev-frontend verify changes; do
+for t in setup doctor test build dev-backend dev-frontend verify changes contract-check contract-doc; do
   if make -C "$ROOT" -n "$t" >/dev/null 2>&1; then
     printf '  OK      %-46s target %s\n' "命令面就绪" "$t"
   else

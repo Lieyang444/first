@@ -2,6 +2,9 @@
 # 本文件的字段集/必填集不是设计稿：逐项来自后端实测事实
 # （backend/src/test/java/com/example/app/post/PostApiHttpTest.java 30 例、
 #   PostViewKeySetTest.java 9 例锁死 PostView 九键及键序）。
+# add-post-list-stats-and-pagination 的列表改型（四参数取代 limit、外壳五键、十二键摘要）
+# 实测钉子在 PostListPageHttpTest / PostListCursorHttpTest / PostListSummaryHttpTest 与
+# PostViewKeySetTest 的列表两条。
 # 与前端镜像常量的差集比对在 frontend/src/__tests__/posts-contract.test.ts。
 openapi: 3.0.3
 info:
@@ -17,14 +20,43 @@ paths:
     get:
       summary: 已发布文章列表（无数据时 items 为空数组，不是 404）
       parameters:
-        - name: limit
+        # add-post-list-stats-and-pagination D-6：limit 直接退役、不留别名（从未上线，唯一消费者是本仓前端）。
+        # 四个参数全部按原始字符串进后端，缺省/边界/互斥的判定在 PostRules/PostListQuery，
+        # 校验顺序 pageSize → sort → 模式判定，一次只报一个字段。
+        - name: pageSize
           in: query
           required: false
           schema:
             type: integer
             minimum: 1
-            maximum: 50
+            maximum: 100
             default: 20
+        - name: offset
+          in: query
+          required: false
+          description: 偏移模式翻页；与 cursor 互斥（同时给出是 400，归字段 cursor）。
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+        - name: cursor
+          in: query
+          required: false
+          description: |
+            键集游标，唯一合法来源是上一次响应的 nextCursor；编码不透明（内部形状不属对外契约）。
+            只服务 sort=createdAt（计数排序下服务端从不发游标，配 cursor 是 400，归字段 cursor）；
+            坏游标一律 400，不回落首页。
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: 大小写敏感；表外值 400（含 bookmarkCount——按收藏数排序会把私密动作的总数变成公开榜）。
+          schema:
+            type: string
+            enum: [createdAt, upVoteCount, commentCount]
+            default: createdAt
       responses:
         '200':
           content:
@@ -32,13 +64,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/PostListView'
         '400':
-          description: limit 越界或非整数 → {errors:{limit:…}}
+          description: |
+            字段级失败 → {errors:{<字段>:…}}，一次只报一个字段，顺序 pageSize → sort → 模式判定。
+            触发面：pageSize 越界/非整数、sort 表外值、cursor 与 offset 同时出现、
+            cursor 配计数排序、坏游标、offset 为负或非整数。前四个参数的 400 归各自字段，
+            后三类模式与游标错误统一归字段 cursor。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FieldErrors'
     post:
-      summary: 创建文章（需 Authorization: Bearer <access>）
+      summary: "创建文章（需 Authorization: Bearer <access>）"
       requestBody:
         required: true
         content:
@@ -200,14 +236,94 @@ components:
         updatedAt:
           type: string
           format: date-time
+    PostSummaryView:
+      type: object
+      description: |
+        列表项摘要（add-post-list-stats-and-pagination D-1）：PostView 的九键原序 + 三个互动计数，
+        平铺十二键（不嵌套）。键序由后端 PostViewKeySetTest 钉死；前九键的相对次序与详情视图逐字相同。
+        三计数是后端 long、无互动即 0 而非 null，键恒在（不挂 NON_NULL），消费侧不当 0 处理缺键。
+        authorId 与 PostView 同理刻意缺席：列表公开面不因加计数而顺带泄露作者。
+      required: [id, title, content, tags, status, createdAt, updatedAt, commentCount, upVoteCount, bookmarkCount]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        content:
+          type: string
+          description: Markdown 原文，非空，上限 20000 码点
+          maxLength: 20000
+        coverImage:
+          type: string
+          nullable: true
+          description: 绝对 http(s) URL，上限 512；省略或纯空白入库归一为 null
+          maxLength: 512
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 20
+        status:
+          type: string
+          enum: [draft, published]
+          description: 公开读侧恒为 published（草稿在读侧直接 404），键保留供客户端显式分支
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        commentCount:
+          type: integer
+          format: int64
+          description: 仅可见评论（deleted_at IS NULL）；与评论分页 total 含软删是两个在册口径
+        upVoteCount:
+          type: integer
+          format: int64
+          description: 赞同数，反对票不计入
+        bookmarkCount:
+          type: integer
+          format: int64
+          description: 收藏数；刻意不作排序键（排序枚举对它封闭）
     PostListView:
       type: object
-      required: [items]
+      description: |
+        列表外壳（design D-5）五键，两两成对回答「这一页是什么」与「下一趟怎么问」。
+        键集恒定、缺席的一侧输出 null 而不是省键：游标模式下 offset 为 null；
+        计数排序（sort=upVoteCount|commentCount）下 nextCursor 恒为 null——服务端连一个
+        用了必 400 的游标都不发，该模式的「还有下一页」由消费侧拿已读条数对 total 推导。
+        total 恒为全部已发布行数，不随游标谓词收窄。
+        Java 侧形状叫 PostListPageView（design D-5），契约名沿用不动是刻意不同名。
+      required: [items, offset, pageSize, total, nextCursor]
       properties:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/PostView'
+            $ref: '#/components/schemas/PostSummaryView'
+        offset:
+          type: integer
+          format: int64
+          nullable: true
+          description: 偏移模式回显本次偏移；游标模式为 null（不是 0——「这一页没有偏移」是事实）
+        pageSize:
+          type: integer
+          description: 本次生效的页大小（回显请求或缺省 20）
+        total:
+          type: integer
+          format: int64
+          description: 全部已发布行数，两种翻页模式下同值
+        nextCursor:
+          type: string
+          nullable: true
+          description: 仅 sort=createdAt 且还有下一页时非 null；末页与计数排序下为 null
     PostInput:
       type: object
       description: |
@@ -237,7 +353,7 @@ components:
           enum: [draft, published]
     FieldErrors:
       type: object
-      description: 字段级校验失败（400）。键是字段名，本域实测可为 body 与 limit。
+      description: 字段级校验失败（400）。键是字段名，本域实测可为 body、pageSize、sort、offset、cursor。
       required: [errors]
       properties:
         errors:

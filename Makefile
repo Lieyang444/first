@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help setup doctor healthcheck lint format typecheck test test-unit test-integration build dev-backend dev-frontend dev-up dev-down e2e verify changes
+.PHONY: help setup doctor healthcheck lint format typecheck test test-unit test-integration build dev-backend dev-frontend dev-up dev-down e2e verify contract-check contract-doc changes
 
 help: ## 列出所有可用命令
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -66,6 +66,17 @@ e2e: ## 跑前端 E2E（Playwright；基址/模式取自 .run/state.env，需先
 # verify 刻意不含 e2e：E2E 要有一个正在监听的前端，而 verify 的设计前提是可在全新工作树裸跑
 # （无服务、无浏览器）。要连 E2E 一起验：make build && make dev-up ARGS=--build && make e2e。
 verify: lint typecheck test ## 完整验证：收尾/归档前必须通过（见 harness/feedback-loops.md）
+
+# contract-check/contract-doc：契约面的快速回路与唯一写盘路径（change: add-openapi-integration，tasks 7.1）。
+# 写盘开关走环境变量：surefire fork JVM 一定继承父进程 env，比赌它是否转发 -D 用户属性可靠；
+# 两处都置位是为了 -D 那条路也留着（有人直接敲 mvn 命令行时）。
+contract-check: ## 只跑契约守卫子集（OpenAPI 文档集/锁清单/总览/各域契约测试/纸面三方对账），不起全量套件
+	@mvn -B -f backend/pom.xml test -Dtest='OpenApi*Test,*Contract*Test,*CrossCheckTest' -Dsurefire.failIfNoSpecifiedTests=false
+
+contract-doc: ## 重新生成 contracts/index.md —— 唯一写盘路径；改了任一契约后必须跑，否则 OpenApiIndexTest 判红
+	@CONTRACT_WRITE=true mvn -B -f backend/pom.xml test -Dtest=OpenApiIndexTest -Dcontract.write=true -Dsurefire.failIfNoSpecifiedTests=false
+	@echo "[contract-doc] 当前 contracts/ 状态（index.md 应有改动或新增加才说明这次真的重生成过）："
+	@git status --short -- contracts/ || true
 
 changes: ## 列出在途 openspec 变更
 	@ls -1 openspec/changes/ 2>/dev/null | grep -Ev '^(archive|README\.md)$$' || echo "(no active changes)"

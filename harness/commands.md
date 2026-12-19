@@ -21,6 +21,8 @@ AI 助手只运行下表中的命令。需要新能力时：先在本表登记�
 | `make dev-up` | 一键后台启动前后端（幂等；自动注入 `APP_ORIGIN`/`BACKEND_URL`；后端缺 jar 时回退离线 classpath 直跑） | 需要常驻两端做端到端证据时；重复执行=健康检查，不会重复拉起 | `[dev-up] OK` 逐行 + 两个 URL 与日志路径；端口被陌生进程占用则 FAIL 退 1（绝不代杀） |
 | `make dev-down` | 一键关闭 `make dev-up` 拉起的前后端（幂等；TERM 优雅退出，超时才 KILL，随后复核端口已释放；端口默认取 `.run/state.env` 里 `dev-up` 实绑的端口，故换过端口也无需重复传参） | 联调结束、交还端口时；可重复执行 | `[dev-down] OK` 已释放/已清理，或"未在运行"；退 0。端口仍被占用退 1（此时 `state.env` 保留，真实端口不丢），需 `ARGS=--force` 才处理非本脚本记录的进程 |
 | `make e2e` | 跑前端 Playwright E2E（`frontend/tests/e2e/`；基址与"生产/开发"模式自动取自 `.run/state.env`，故换端口后无需重复传参；不负责起停服务） | 改了首页 Hero/顶栏等运行态行为、或归档变更前需要运行态证据时。生产判据需先 `make build && make dev-up ARGS=--build` | `Running N tests` + 全 passed；跳过项会写明原因。服务没起来/缺 `@playwright/test`/缺 chromium 均 FAIL 退 1 并给出安装或启动命令，不会静默跳过 |
+| `make contract-check` | 只跑契约守卫子集（`OpenApi*Test` + `*Contract*Test` + `*CrossCheckTest`）的快速入口，不起全量套件；`*CrossCheckTest` 承载契约↔design↔实现的纸面三方对账，落在两个既有命名模式之外，故须显式列出，否则该守卫只在单跑时生效 | 改了 `contracts/**`、任一 `design.md` 的 §2.1/§2.4 表格或契约守卫源码后；提交契约前的最快回路 | `Tests run: N, Failures: 0, Errors: 0` / `BUILD SUCCESS`；失败信息带文件名 + 具体缺陷（行列、期望/实测 sha、`METHOD /path`） |
+| `make contract-doc` | **唯一**重新生成 `contracts/index.md` 的写盘路径（内部置 `contract.write=true` 与 `CONTRACT_WRITE=true`）；除此之外任何测试运行都不写文件 | 新增/修改任一契约条目之后必须跑一次，否则 `OpenApiIndexTest` 判红 | 打印写入字节数与差异行，退出码 0；生成的总览含端点×方法×契约×operationId×稳态规格出处×锁值前 8 位 |
 | `make verify` | lint+typecheck+test 全量 | 宣称完成前、归档前、合并前 | 全绿，输出作为验收证据 |
 | `make changes` | 列出在途 openspec 变更 | 会话引导阶段 | change id 列表 |
 | `openspec validate <id>`（可选 CLI） | 校验变更文档结构 | propose 之后、apply 之前 | 结构合法 |

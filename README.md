@@ -44,6 +44,7 @@ my-first-project/
 │   ├── backlog.md             #   未排期工作项收口
 │   └── sessions/              #   会话检查点（跨会话交接）
 ├── contracts/                 # 跨端 API 契约唯一出处（OpenAPI yaml + SHA-256 快照锁）
+│   └── index.md               #   接口总览入口：端点 × 方法 × 契约 × operationId × 稳态规格出处 × 锁值（由 make contract-doc 生成，勿手改）
 ├── frontend/                  # 产品代码：Next.js App Router + 薄 BFF（独立子项目）
 ├── backend/                   # 产品代码：Spring Boot（独立 git 子仓，产品测试在其 src/test/）
 ├── tests/                     # harness 级脚本测试（unit/ 与 integration/；产品测试在各自子项目内）
