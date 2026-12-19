@@ -1,0 +1,29 @@
+# homepage-site-chrome (delta)
+
+## MODIFIED Requirements
+
+### Requirement: 全站顶栏与 Hero 出血相接
+系统 SHALL 在根布局渲染全站 sticky 顶栏，包含品牌标识、导航项、账号区、AI 入口 CTA 与移动端菜单按钮；顶栏 SHALL 覆盖在 Hero 之上而非置于其下方（Hero 上顶等高于顶栏高度并以等值 `padding-top` 补偿），使其半透明深底始终叠在深色 Hero 上，SHALL NOT 在页面顶部形成与两侧内容割裂的浅色带。顶栏 AI CTA 文案 SHALL 独立于 `AI_CTA.label`，使定稿主 CTA 文案在整页仅出现一次；顶栏 CTA SHALL 与 Hero CTA 同样受 `FEATURES.AI_CHAT` 门控（同开同关）。账号区 SHALL 在确认存在凭据时给指向个人中心的入口、确认无凭据时给指向登录页的入口，两种情形都 SHALL 可见；账号区的加入 MUST NOT 改变 AI CTA 的门控语义，也 MUST NOT 使顶栏在窄屏产生横向溢出。
+
+#### Scenario: 顶栏与 CTA 门控一致
+- **WHEN** 分别以 `FEATURES.AI_CHAT` 为真与为假渲染含顶栏的页面
+- **THEN** 为真时顶栏含指向 `ROUTES.AI_CHAT` 的链接，为假时顶栏不含任何 AI 入口链接，且其余导航项与账号区不受影响
+
+#### Scenario: 主 CTA 文案整页唯一
+- **WHEN** `npm run build` 后检查首页 HTML
+- **THEN** `>Stuck in China? Ask now<` 出现恰好一次（顶栏 CTA 使用独立文案）
+
+#### Scenario: 未登录时顶栏给登录入口而非隐藏
+
+- **WHEN** 客户端解析完成且无凭据时渲染顶栏
+- **THEN** 账号区呈现指向登录页的入口且其可点区域不小于 44px，导航项照常在场；MUST NOT 出现「账号区整块缺席」的实现
+
+#### Scenario: 已登录时顶栏给个人中心入口
+
+- **WHEN** 测试注入凭据后渲染顶栏
+- **THEN** 账号区呈现指向个人中心的入口，链接经 `navHref()` 派生而非裸 href 字面量
+
+#### Scenario: 首帧不闪账号入口且窄屏不溢出
+
+- **WHEN** 服务端渲染产物与 390px 视口下分别检查顶栏
+- **THEN** 首帧不含账号区任一侧入口（只有等高占位），且 `document.documentElement.scrollWidth - clientWidth` 仍为 0
