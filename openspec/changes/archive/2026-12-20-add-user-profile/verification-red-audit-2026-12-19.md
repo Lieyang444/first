@@ -2,7 +2,7 @@
 
 审计人：qa-red-audit（本工位只做证据复核，未改任何 `src/`、样式、配置，未写 `openspec/specs/`）
 留档时间：2026-12-20
-判据来源：`tasks.md` §1.1–§1.8 字面要求 + `AGENTS.md` 规则 3（未记录红不得进 §2）+ `harness/guardrails.md:9`（逐字留档）
+判据来源：`tasks.md` §1.1–§1.8 字面要求 + `AGENTS.md` 规则 3（未记录红不得进 §2）+ `harness/guardrails.md:8`（逐字留档）
 
 ## 结论
 

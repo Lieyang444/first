@@ -15,7 +15,7 @@
 
 后端 5 条既有失败逐字为：`ContractLeakageScanTest.unscannedFiles_areExactlyThoseThatStillFailToParse`、`OpenApiDocumentSetTest.knownParseDefects_areStillBrokenAndStillMatchTheRecordedRootCause`、`OpenApiIndexTest.committedIndex_matchesInMemoryGenerationLineByLine`、`OpenApiLockManifestTest.lockManifest_coversEveryContractFile_matchesMeasuredSha_andHasNoRedundantEntry`、`ranking.OpenApiContractTest.contractHash_matchesLockedSnapshot`。
 
-**必须记住的偏差（下轮必读）**：§0.1 只登记了 openspec 侧三条失败，**没有登记后端这五条**。它们全部由工作树里**未跟踪的 WIP 契约件**（`git status` 里 `?? contracts/attractions.openapi.yaml`、`?? contracts/contract.lock`、`?? contracts/index.md`，以及 `M contracts/posts.openapi.yaml`、`M contracts/home-ranking.openapi.yaml`）造成——即契约锁清单/索引/哈希快照与 WIP 文件不同步。因此本单元的"零回归"口径必须写成**失败集合严格等于这五条**，而不是"mvn 全绿"；且 §2.2 跑 `make contract-check` 与 `make contract-doc` 会**顺带改写** `contract.lock` 与 `index.md`，届时这三条的失败文本会变，**不得**据此认为本单元弄坏了基线，也不得为了让它们变绿去改动与本变更无关的锁值（`harness/guardrails.md:9` 禁止放宽判据）。
+**必须记住的偏差（下轮必读）**：§0.1 只登记了 openspec 侧三条失败，**没有登记后端这五条**。它们全部由工作树里**未跟踪的 WIP 契约件**（`git status` 里 `?? contracts/attractions.openapi.yaml`、`?? contracts/contract.lock`、`?? contracts/index.md`，以及 `M contracts/posts.openapi.yaml`、`M contracts/home-ranking.openapi.yaml`）造成——即契约锁清单/索引/哈希快照与 WIP 文件不同步。因此本单元的"零回归"口径必须写成**失败集合严格等于这五条**，而不是"mvn 全绿"；且 §2.2 跑 `make contract-check` 与 `make contract-doc` 会**顺带改写** `contract.lock` 与 `index.md`，届时这三条的失败文本会变，**不得**据此认为本单元弄坏了基线，也不得为了让它们变绿去改动与本变更无关的锁值（`harness/guardrails.md:8` 禁止放宽判据）。
 
 ## 2. §0.2 规格改动面判定（两半结论不同，已复核）
 
@@ -60,7 +60,7 @@ V1 头注（`V1__homepage_aggregation.sql:1-6`）确立三件双向兼容写法�
 
 **其二，本变更会引入一条刻意的、有到期条件的过渡红，登记在此。** 真值：`backend/src/test/java/com/example/app/contract/OpenApiEndpointCoverageTest.java:180-189` 的 `noDocumentedOperationLacksARuntimeEndpoint()` 判据是「契约有、注册表无 → 必须为空」，类注释明写**本方向不设台账**，且该类 `@SpringBootTest` 注入真实 `RequestMappingHandlerMapping`。§2「契约先行」与它在字面上互斥：契约一落盘、§3 未实现，就会新增**六条**分叉。
 
-裁决是**接受为过渡红**，明确否掉两个替代方案：给该守卫加"契约先行豁免集"实质等于给一条禁止台账的方向开口子，触 `harness/guardrails.md:9` 禁止的"为让守卫变绿而放宽判据"；让 §3 先于 §2 则违反 `tasks.md` 排序与 `AGENTS.md` 规则 3 的 TDD 序。这条红正是规则 3 要求的"实现前的红"，纪律要求的是**留档理由**而不是消掉它。
+裁决是**接受为过渡红**，明确否掉两个替代方案：给该守卫加"契约先行豁免集"实质等于给一条禁止台账的方向开口子，触 `harness/guardrails.md:8` 禁止的"为让守卫变绿而放宽判据"；让 §3 先于 §2 则违反 `tasks.md` 排序与 `AGENTS.md` 规则 3 的 TDD 序。这条红正是规则 3 要求的"实现前的红"，纪律要求的是**留档理由**而不是消掉它。
 
 三条约束使其可自我证明：（1）分叉集合须与下列六条**两向恰等**，多一条少一条都算新问题而非"红得多/红得少"——`GET /api/me/profile`、`PUT /api/me/profile`、`PUT /api/me/handle`、`PUT /api/me/interests`、`GET /api/users/{handle}`、`GET /api/interest-tags`；（2）MUST NOT 写台账、MUST NOT 加 `@Disabled`、MUST NOT 改 `OpenApiEndpointCoverageTest` 一个字；（3）**到期条件 = 六条端点全部落地**，6.1 之前必须核对它已转绿，仍红即不放行。
 
@@ -237,7 +237,7 @@ V1 头注（`V1__homepage_aggregation.sql:1-6`）确立三件双向兼容写法�
 
 ## 22. §1.8 RED 实证逐字留档（后端 test-compile 面）、恢复条件已满足，以及恢复之后测出的两条**测试侧**类型缺陷
 
-留档人：be-profile（§3 GREEN 工位）。本节只做两件事：把 §1.8 欠的 RED 原文按 `harness/guardrails.md:9` 逐字落盘，并登记「红已退到哪儿、还剩什么挡着」。
+留档人：be-profile（§3 GREEN 工位）。本节只做两件事：把 §1.8 欠的 RED 原文按 `harness/guardrails.md:8` 逐字落盘，并登记「红已退到哪儿、还剩什么挡着」。
 
 **取证来源（本轮不重复构建，全部搬运既有实跑日志）**：`/root/workspaces/test1/profile-contract-check.log`（2026-12-19T08:45:13Z，Total time 13.483 s）与 `/root/workspaces/test1/profile-contract-check-2.log`（09:30:40Z，14.179 s），两份都是 `make contract-check` 触发的 `mvn testCompile`；整理稿在 `/root/workspaces/test1/profile-red-evidence-1.8.log`（general-purpose-3 编）。三份日志都在仓库外，本文件是唯一进版本库的那一份。
 
@@ -297,7 +297,7 @@ V1 头注（`V1__homepage_aggregation.sql:1-6`）确立三件双向兼容写法�
 
 留档人：be-profile-2（§3 收尾工位，接手 be-profile 第三次上下文超限遗案）。本节只做 lead 下发的四件。
 
-**① §1.8 RED 实证的处置**：逐字原文**不在本节重复**——§22 已按 `harness/guardrails.md:9` 把两份日志的原文落盘，本节只补两份日志的实测计数（`grep -cE '^\[ERROR\].*(cannot find symbol|does not exist)'`）：`profile-contract-check.log` **176** 条，涉及 `ai/AssistantPingKeySetTest`、`contract/OpenApiEndpointCoverageTest`、`identity/CurrentUserReaderTest`、`userprofile/ProfileServiceTest`；`profile-contract-check-2.log` **166** 条，多出 `guard/ResponseSurfaceArchitectureTest` 与 `userprofile/ProfileHttpTest`。**恢复条件（§3 主代码落地）实测已满足**：本轮 `mvn -B -f backend/pom.xml test-compile` 的 `cannot find symbol` / `does not exist` 由上述三百余条退到 **0**（主源 `userprofile/` 33 个文件 + `identity/CurrentUserReader.java` 全部在册），自此 §6.1 要的四个数才物理可取。
+**① §1.8 RED 实证的处置**：逐字原文**不在本节重复**——§22 已按 `harness/guardrails.md:8` 把两份日志的原文落盘，本节只补两份日志的实测计数（`grep -cE '^\[ERROR\].*(cannot find symbol|does not exist)'`）：`profile-contract-check.log` **176** 条，涉及 `ai/AssistantPingKeySetTest`、`contract/OpenApiEndpointCoverageTest`、`identity/CurrentUserReaderTest`、`userprofile/ProfileServiceTest`；`profile-contract-check-2.log` **166** 条，多出 `guard/ResponseSurfaceArchitectureTest` 与 `userprofile/ProfileHttpTest`。**恢复条件（§3 主代码落地）实测已满足**：本轮 `mvn -B -f backend/pom.xml test-compile` 的 `cannot find symbol` / `does not exist` 由上述三百余条退到 **0**（主源 `userprofile/` 33 个文件 + `identity/CurrentUserReader.java` 全部在册），自此 §6.1 要的四个数才物理可取。
 
 **② §22 末尾挂起、处置权在 lead 的两条测试侧类型缺陷，本轮按 lead 下发修口**，两处都不是放宽判据：
 
@@ -599,7 +599,7 @@ delta `homepage-site-chrome/spec.md:24` 原写「链接经 `navHref()` 派生而
 
 `tasks.md` 勾选实况：最终 `- [x]` 34 条、`- [ ]` 1 条。`:57`（6.2）已随本节定稿补勾。唯一未勾是 `:59`（6.4），且为**主动不勾**：判据字面要求 `make healthcheck` 为 0 WARN 0 FAIL，实测 exit 0 但 **1 WARN / 0 FAIL**，该 WARN 已取证为既有（`add-spots-list-page` 目录只有 proposal.md 与 tasks.md、无 `specs/`、git status 干净，本变更侧为 OK，`openspec validate --strict` 亦 valid）——但「既有」不等于「满足」，按 `harness/guardrails.md` **`:8`**（不得绕过验证或放宽规则让检查过线）不得为让守卫变绿而放宽判据，故当时留作未闭项而非记为完成。
 
-**两处勘误（2026-12-20，lead 亲读 `harness/guardrails.md` 现文本复核）**：(1) **条目挂错**——本节当时引用的 `:9` 现文本是「未经 change 修改产品代码」，与「放宽判据」无关；正解是 `:8`「绕过验证 / 放宽规则使检查通过」。当时写作 `:9` 属凭记忆挂号，未回读文件。(2) **本段的处置已被后续裁决取代**——该判据冲突（判据字面要求 0 WARN，而 `scripts/healthcheck.sh:4` 把 WARN 定义为不阻塞，且该 WARN 归属他人变更）已于 2026-12-20 上交 pm 仲裁，结论见 `openspec/changes/add-user-profile/decision-6-4-criterion-ruling.md`：裁决一认定「按字面不可满足」成立，裁决二把 `:59` 判据改写为「0 FAIL + 每条 WARN 逐条取证为非本变更引入并登记」，`:59` 已按该裁决 §2「lead 采纳改写」分支于收口轮当轮实跑后改写并勾选（实跑凭据见 §33）。本段保留原文不删，是为了留下「当时按字面不勾」这个决策现场；但它**不再是当前口径**，当前口径以 §33 与改写后的 `tasks.md:59` 为准。
+**两处勘误（2026-12-20，lead 亲读 `harness/guardrails.md` 现文本复核）**：(1) **条目挂错**——本节当时引用的 `:9` 现文本是「未经 change 修改产品代码」，与「放宽判据」无关；正解是 `:8`「绕过验证 / 放宽规则使检查通过」。当时写作 `:9` 属凭记忆挂号，未回读文件。(2) **本段的处置已被后续裁决取代**——该判据冲突（判据字面要求 0 WARN，而 `scripts/healthcheck.sh:4` 把 WARN 定义为不阻塞，且该 WARN 归属他人变更）已于 2026-12-20 上交 pm 仲裁，结论见 `openspec/changes/add-user-profile/decision-6-4-criterion-ruling.md`：裁决一认定「按字面不可满足」成立，裁决二把 `:59` 判据改写为「0 FAIL + 每条 WARN 逐条取证为非本变更引入并登记」，`:59` 已按该裁决 §2「lead 采纳改写」分支于收口轮当轮实跑后改写并勾选（实跑凭据见 §33）。本段保留原文不删，是为了留下「当时按字面不勾」这个决策现场；但它**不再是当前口径**，当前口径以 §33 与改写后的 `tasks.md:59` 为准。(3) **同类挂错的全量清扫（2026-12-20 补）**——按同一次复核把全库 `guardrails…:9` 引用逐条读语义后定性：`guardrails.md` 的「绝对禁止」八条各占一行，**行号 ≠ 条目号**（`:7`＝条目1 删测试/改断言、`:8`＝条目2 绕过验证与放宽规则、`:9`＝条目3 未走 change 改产品代码），故凡以 `:9` 指「禁止放宽判据」者一律挂错。本台账另有 6 处（`:18`、`:63`、`:240`、`:300`、`:696`、`:891`）已就地勘误为 `:8`；同批改动还包括通知链台账 2 处（其 `:1057` 是「给 Requirement 减判据让 strict 过线」，按语义写 `:7` 配 `:8`）、该链归档件 `openspec/changes/archive/2026-12-20-add-user-notifications/design.md:104` 1 处、本变更归档件 `verification-red-audit-2026-12-19.md:5` 1 处、`.codebuddy/rules/backend-conventions.md:91` 1 处。**未改的只剩 `add-typed-controller-responses` 一链的 6 处**（归档件 `design.md:43`、`proposal.md:49`、`tasks.md:3`、`tasks.md:240` 加台账 `:38`、`:75`）：语义同为挂错，但那是他链的已归档记录，跨链改他人历史记录不当，已登记为 `tasks/backlog.md` 待办（由该链自身单元或人类授权后处理）。归档区只禁「删除与重命名」（`:14`），上述就地改写附指针不属二者，合规。
 
 最后钉住 #6 交 lead 兜底的三项：(a) `make contract-check` 与 `make contract-doc` 本轮均已真跑且 exit 0（§27），契约整包 `contract` 包 `make contract-doc` 后 38/38，早先「跑不起来停在 test-compile」的过渡态（`:113` 在册）已随 §3 落地解除；(b) 六条端点（`GET /api/me/profile`、`PUT /api/me/profile`、`PUT /api/me/handle`、`PUT /api/me/interests`、`GET /api/users/{handle}`、`GET /api/interest-tags`）的契约先行过渡红**已归零**，即分叉集合从「恰等于这六条」收敛为空集，判据是 `make contract-check` exit 0 而不是任何人工豁免；(c)「消费侧不得用契约正文原文当定位锚点，改用 schema 名 + 结构查询」这条口径在 `:111` 在册，且本轮已按它把 tasks `:52`（§5.6）的行号锚点改成符号锚点。另澄清一处口径漂移：#6 任务描述里沿用的「14 Requirement / 43 Scenario」是规格扩充前的旧数，收口当轮现算三份 delta 为 **15R/46S**，§28 以现算数为准建表。
 
@@ -672,7 +672,7 @@ mysqlbinlog --base64-output=decode-rows -vv /tmp/wanderchina-datadir/binlog.0000
 
 处置来源：同一审计的 **D-3**（低/结构性）、**D-1**（中）、**D-2**（低-中）。三条的共同点是：缺口不能在**本节当轮**安全补齐，故本节的产出是登记而非证据。
 
-**→ 命运更新（2026-12-20）**：本节三条的后续各不相同，读本节时 MUST 连带看。**D-1 与 D-2 已于当日补成**（`fe` 工位，方案 (a)，逐字红态日志与诚实边界见 §33.6），故本节 §32.2/§32.3 里「从未产出红态输出」「无原始红态日志」「无法排除它一开始就是绿的」这些结论**描述的是本节当轮的状态，已非当前口径**。**D-3 仍为结构性无红、仍待 pm 裁决规则 3 边界**，本节 §32.1 的结论一字未动。**另见 §33.7**：本节用来论证这两条缺口的 grep 判据（`grep -l "6 failed"`、`grep -l "Failed to resolve import"`）现已自我失效，照抄会得出相反结论。
+**→ 命运更新（2026-12-20）**：本节三条的后续各不相同，读本节时 MUST 连带看。**D-1 与 D-2 已于当日补成**（`fe` 工位，方案 (a)，逐字红态日志与诚实边界见 §33.6），故本节 §32.2/§32.3 里「从未产出红态输出」「无原始红态日志」「无法排除它一开始就是绿的」这些结论**描述的是本节当轮的状态，已非当前口径**。**D-3 已于 2026-12-20 闭合**（lead 裁决走第三条路、`be` 反事实复演取到观察到的红，裁决与范围见 **§34**）：本节 §32.1「物理上拿不到红」的前提**已被证伪**——它是 §1 批次形态的**时序**产物，不是这条判据的永久属性；实现落地、test 源集全编译通过后该障碍即消失，于是无需在「放宽规则 3」与「重跑已归档历史」之间二选一。**但记账上限只解除 `oneUserHasExactlyOneProfileRow` 这一条**，§1.1 其余运行时判据未逐条复演、仍按 §32.1 的间接证据计，证明域仍限 H2 `MODE=MySQL`。**本节 §32.1 的原文按 append-only 保留未改，读本节 MUST 连带 §34.4/§34.5，否则读到的是已失效的结论。****另见 §33.7**：本节用来论证这两条缺口的 grep 判据（`grep -l "6 failed"`、`grep -l "Failed to resolve import"`）现已自我失效，照抄会得出相反结论。
 
 ### 32.1 D-3：§1.1 那类「运行时才红」的判据在 §1 阶段结构性无法产出可归档红（此前台账未登记）
 
@@ -693,7 +693,7 @@ mysqlbinlog --base64-output=decode-rows -vv /tmp/wanderchina-datadir/binlog.0000
 **建议补证方式（交 `fe` 执行，本工位不复演）**：MUST 用可逆且**非全局**的手段。**MUST NOT 采用 `git stash` / `git checkout` / `git reset` / 删除或临时移走源文件**——当前工作树含 1211 全绿的**未提交**成果，`backend/` 与 `frontend/` 是脏 submodule，且并发实施线程持有 `frontend/src/content/*` 与顶栏账号区，任何全局回滚会连带毁掉他人成果。（此处是对审计 Action Item 1 所建议 `git stash` 方案的**明确修正**，该建议在另一个干净工作区可采，在本工作区不可采。）可行的两条：
 - **(a) 一次性测试文件法（优先，零生产文件触碰）**：新增一份**临时**vitest 文件，把 502 响应 mock 直接喂给渲染树、断言写成期望的门禁档（即与真实判据反向），跑出红即证该分支真会失败；随后删除该临时文件。红态逐字输出落 `/root/workspaces/test1/profile-red-1.7-replay.log`。
 - **(b) 局部变异法**：就地只改 `components/profile/profile-failure.ts` 的 502 分岔一处（改前先 `md5sum` 存基线并显式记录还原动作，不要指望 `md5sum -c` 顺手替你还原——教训见 §27），跑 `npm test -- profile` 取红，按基线校验还原。
-- 两条都 MUST 留**逐字输出**并按 `harness/guardrails.md:9` 归档；只贴计数不贴原文不算补证。
+- 两条都 MUST 留**逐字输出**并按 `harness/guardrails.md:8` 归档；只贴计数不贴原文不算补证。
 
 ### 32.3 D-2（责任角色 **fe**）：§1.6 无原始红态日志
 
@@ -868,3 +868,117 @@ openspec/specs/user-profile/spec.md（13 Requirement / 38 Scenario），顶栏 R
 **推送已落地（同日，人类再次明示授权；本变更至此完整收口）**：`git push origin main` → `988e731..4970021  main -> main`、exit 0。推前做了两道只读核验：`git fetch origin` 后 `## main...origin/main [ahead 2]` 说明**无分叉、是快进推送**（不存在覆盖他人提交的可能）；`git remote -v` 确认唯一远端为 `origin = https://github.com/Lieyang444/first.git`。推后复验三条：`git status -sb` 首行已无 ahead/behind 标记、`git ls-remote origin refs/heads/main` = `497002100284de6e10d47a1a34551a41aa5aae9f`（远端真值即本地 HEAD）、`git ls-tree HEAD backend frontend` 仍为 `7ff0d94` / `2da3e26`。**推送方式刻意保持最小**：命令只有 `git push origin main`，不带 `--recurse-submodules`、不带 `--tags`，两个 submodule 的 HEAD（`7ff0d94` / `2da3e26`）经 `git -C <path> log -1` 与 `git submodule status` 双路确认**未新建提交、未被推送、指针未动**——这正是用户 2026-12-19 裁决「只推主库、`backend/` 不动」的执行形态。
 
 **至此本变更在册动作全部走完**：propose → apply → verify → 裁决 → 归档（含 `make contract-doc` 第二步）→ 稳态 Purpose 例外修正 → 提交 → 推送。剩余项仍只有 §33.9 那两类需要人类的：`add-spots-list-page` 提议人认领与限期二选一，以及 §30／§6.5 那批随档携带的移交项（不进稳态，由后续单元或人承接）。
+
+## 34. D-3 裁决：不放宽规则 3、不重跑历史，改为「现在把它观察出来」（2026-12-20，lead 执笔）
+
+### 34.1 先把六条缺陷的真实剩余面核清（此前 #9 一直挂 in_progress 的原因）
+
+派单前逐条回查在册处置位，结论是**六条里五条已结清**，#9 实际只剩 D-3 一条。这个对账本身此前没做过，台账里五条各自散在不同节，看起来像还挂着：
+
+| 缺陷 | 在册处置位（本轮实测核对） | 状态 |
+| --- | --- | --- |
+| D-1 §1.7 零红态 | §33.6（`fe` 方案 (a)，逐字红态 + 诚实边界） | 已补成 |
+| D-2 §1.6 无原始红日志 | §33.6 同批 | 已补成 |
+| D-3 §1.1 结构性无红 | §32.1，标「待 pm 裁决」 | **唯一剩余** |
+| D-4 §1.8 覆盖面自相矛盾 | §31.2 就地勘误 | 已结清 |
+| D-5 MySQL 口径三处冲突 | §31（`:648-655` 三行勘误表 + `:655` 归因核验） | 已结清 |
+| D-6 类注与 println 硬钉 | §31.1；本轮复验 `ProfileSchemaMigrationTest` 打印区 `:385-392` 已无硬钉，`:59` 只是「该句已删除」的元叙述 | 已结清 |
+
+### 34.2 议题与两条被否决的路
+
+§32.1 把议题摆成二选一：后果型证据是否足格替代「观察到的红」，还是 MUST 拆批重做。两条都不采纳。
+
+**否决「后果型足格」**：那等于在 `AGENTS.md:85` 规则 3「先写失败测试并**观察其失败**」上开一个例外——承认间接证据可与观察等价。这个口子会自我扩散：此后任何单元都能拿「这条判据驱动了某个后果」来免掉观察红，而「驱动了后果」是比「跑出过红」弱得多、也更容易事后编造的主张。§32.1 自己已经把记账上限钉得很清楚（「MUST NOT 与 §1.2/§1.4/§1.5 的逐字红态输出同级」），说明写这一节的人也不认为它足格。放宽判据触 `harness/guardrails.md:8`。
+
+**否决「MUST 拆批」**：拆批提升的是证据**形态**（让红态现场恰好落在 §1 阶段），不提升最终的保护强度。为档案好看而重跑一项已归档、已提交、已推送的能力（`451bd4e`／`4970021` 已入库），代价真实、收益为零。
+
+### 34.3 裁定走第三条路：那条「物理上不可满足」的前提已经消失
+
+D-3 的承重句是「在 §1 阶段**物理上拿不到红态输出**」。但它的成因写得很具体：同批整体落地时，任一测试引用了当时尚不存在的类型 → 整个 test 源集编译不过 → surefire 零产出 → 自身零 `com.example.*` import 的 `ProfileSchemaMigrationTest` 没有运行机会。
+
+**这个成因是批次形态造成的时序条件，不是这条判据的永久属性。** 实现现已完成、test 源集全编译通过、`ProfileSchemaMigrationTest` 可单独运行——「拿不到红」的那个障碍不复存在。所以不必在「放宽规则」和「重跑历史」之间选：**可以现在直接观察**。规则 3 的字面要求在追溯意义上被满足，口径与本链 §1.9 已接受的「追溯满足而非按时满足」一致。
+
+具体手法是一次**局部可逆反事实**：把 `V11__user_profile.sql:90` 的表级 `PRIMARY KEY (user_id)` 连同 `:86` 行尾逗号一并摘除（**必须协同两处**——只删 `:90` 会留下悬空逗号使 H2 建表语法错，那会得到一个「建表失败」的假红而非判据真红，这正是 §32.1 那条后果型证据想证明的东西的反面），单跑该测试类，看 `oneUserHasExactlyOneProfileRow` 是否真的失败，再按 md5 基线还原并复验回到全绿。
+
+安全性本轮已核：`backend/src/test/resources/application-h2.yml:16` 是 `jdbc:h2:mem:myfirst;...;DB_CLOSE_DELAY=-1`，**内存库随 JVM 退出消失**，改迁移脚本重跑不触任何持久 schema、零残留；V11 属已归档的 add-user-profile，实验净零改动，不碰他人 WIP。
+
+**两种结果都可接受且价值不等**：真红 → D-3 闭合，可失败性由间接升级为观察；仍绿 → 说明摘掉库层主键该断言照样通过，即 §1.1 这条判据可能**恒真**，那是比「结构性无红」严重得多的真缺陷，MUST NOT 掩饰或加码变异，另立缺陷单。派单已把这条写为明令。
+
+执行交 `be`（任务 #9），逐字红态落 `/root/workspaces/test1/profile-red-1.1-mutation-20261220.log`。
+
+### 34.4 实验结果：真红，D-3 闭合（`be` 执行，lead 独立复验）
+
+结果是**真红**，§34.3 设想的两个分支落在闭合那一支。变异是按 §34.3 的协同配方做的（删 `:90` 的 `PRIMARY KEY (user_id)` **且**同时去掉 `:86` `updated_at` 行尾逗号，`:87-89` 注释逐字未动，diff 只有两行、无第三处改动）：
+
+| 阶段 | 命令（同一条） | 结果 |
+| --- | --- | --- |
+| 变异前基准 | `mvn -B -f backend/pom.xml test -Dtest=ProfileSchemaMigrationTest` | `Tests run: 14, Failures: 0, Errors: 0, Skipped: 0` / `BUILD SUCCESS` |
+| 变异态 | 同上 | `Tests run: 14, Failures: 1` → `oneUserHasExactlyOneProfileRow`，`java.lang.AssertionError: Expecting code to raise a throwable.`（`ProfileSchemaMigrationTest.java:181`） |
+| 还原后 | 同上 | `Tests run: 14, Failures: 0` / `BUILD SUCCESS` |
+
+**假红排除**三条同时成立，且这次失败确实落在该判据该落的地方：`assertThatThrownBy(第二次插同 user_id)` 的重复键断言本体在 `:181` 失败；变异那次 Flyway 仍 `Successfully applied 12 migrations`（含 version "11 - user profile"），无编译错、无 `JdbcSQLSyntaxErrorException`、无 checksum 校验失败；同批其余 13 条全绿。也就是变异目标「表建得成、只是没有库层唯一防线」达成了，而不是「表建不出来」——这正是 §34.3 那条陷阱警告要防的假红形态。
+
+**lead 独立复验（不采信一手报告）**：`md5sum` 现值 `8fff16c7a0e44607ed422312e440179a` 与基线逐字相等；`diff /tmp/V11.baseline.8fff16c7.sql <文件>` 输出为空；`:86` 行尾逗号与 `:90` 主键子句均在场。三份日志的关键行由 lead 亲自 grep 复核在场（基准与还原 `Failures: 0`、变异 `Failures: 1` + `Expecting code to raise a throwable` + 方法名 + `Successfully applied 12 migrations`），另复跑该测试类取 lead 侧绿态，见 `/tmp/lead-rerun-profileschema-20261220.log`。
+
+**一条方法论收获（`be` 主动提出的口径修正，采纳并写死）**：派单里让执行的 `git -C backend diff --stat -- <V11>` **恒为空输出，因为该文件在 submodule 里是 `??` 未跟踪**（改前改后都是 `??`），所以它对净零**没有任何证明力**。这个文件 git 回滚不了，净零只能靠 md5 加基线副本 `diff`。安全副本 `/tmp/V11.baseline.8fff16c7.sql` 保留至本单元归档后再删。这与此前「`post/`、`notification/` 等目录 `??` 未跟踪导致 `git status` 无法区分归属」是同一类失效——**在未跟踪面上，git 的静默不等于清白**。唯一不可还原项是该文件 mtime 变为 14:47（内容逐字相同）；Flyway checksum 按内容算，且测试库是 `jdbc:h2:mem:` 内存库，无持久 schema 受影响，真 MySQL 实例未连接未重启。
+
+### 34.5 结论与范围钉死（防这次复演被超发）
+
+**本次只覆盖 `oneUserHasExactlyOneProfileRow` 这一条判据。** §1.1 同批其余运行时判据（种子行数区间、四索引建成、可空唯一共存等）**未逐条反事实复演，仍按 §32.1 的间接证据计**，记账上限对它们一字未动。证明域仍是 H2 `MODE=MySQL`，对 MySQL 侧零覆盖（沿用类注既有上限，未升格）。规则 3 对这一条**追溯满足**，口径同 §1.9；D-3 作为待裁决议题在此关闭，裁决内容见 §34.2、§34.3。
+
+证据：`/root/workspaces/test1/profile-red-1.1-baseline-20261220.log`、`profile-red-1.1-mutation-20261220.log`、`profile-red-1.1-restored-green-20261220.log`。
+
+## 35. D-7：守卫文件未提交 diff 的 hunk 归属三分（登记式处置，backend 不提交）
+
+**为什么是登记而不是提交**：`tasks/backlog.md:136` `repair-backend-tracked-test-compilation` 载明用户 2026-12-19 已裁决「只推主库、`backend/` 不动」，且远程 backend 已提交的 test 源码集本身编译不过（断链由 `2aa312d` 带上远程）。§33.12 已把这条执行到位——主库 `451bd4e`／`4970021` 已提交推送，而 `git ls-tree HEAD backend frontend` 仍为 `7ff0d94`／`2da3e26`，两个 submodule 指针未动、未新建提交、未被推送。本单元因此**不得**提交 `backend/`，D-7 只能做成归属登记。归档动作只写主库 `openspec/specs/`，不受此约束。
+
+**实测的归属是三分，不是任务单里说的两分**（`backend/src/test/java/com/example/app/guard/ResponseSurfaceArchitectureTest.java`，未提交 diff `193` 增 / `20` 删；注意任务单写的 `:30-36` 是改前坐标，本变更自身追加后已漂移）：
+
+| 归属 | 内容 | 当前行号（实测） |
+| --- | --- | --- |
+| ① 本变更 add-user-profile §1.5 | 七个 `import com.example.app.userprofile.*` 与那句「add-user-profile §1.5 登记」注释；白名单里 `Map.entry("com.example.app.userprofile", …)` 一条含六件出参 | `:75-81`、`:264` 起 |
+| ② **add-attractions-module 触发**（任务单未列的一类） | `ALLOWED_BY_PACKAGE` 由 `Map.of` 改 `Map.ofEntries`（`:190`）及其**连带改写**——所有既有 package entry 都要换成 `Map.entry(…)` 形式。这是那 `20` 行删除的主体，来源写在文件自陈注释里（`add-attractions-module §3.2` 明令 + `Map.of` 有对数上限） | `:190` 及全部 entry 行 |
+| ③ post-module-crud | `import com.example.app.post.PostFieldErrors`（`:61`）、组件豁免第二件 `new Component(PostFieldErrors.class, "errors")`、断言文案「恰为一件组件」→「恰为这两件组件」、以及 `containsExactly` → **`containsExactlyInAnyOrder`**（`:635-637`，任务单写的 `:602-603` 即此处，已漂） | `:61`、`:635-637` |
+
+**这一分为什么值得较真**：②③两处都动了**别人的**判据形态（②换拼装方式、③把顺序敏感断言放宽成顺序不敏感）。若按两分登记，`containsExactlyInAnyOrder` 会被记到本变更头上，等于本变更认领了一次自己不做的判据放宽——日后有人追「谁把守卫放宽的」会追错方向，而③那处放宽的真正出处是 post 侧。本变更对②③零责任，且对守卫文件的全部贡献是**纯追加**（①两类，无一行删除）。
+
+**backend 入库时的切分承接点**：`tasks/backlog.md:136`（行号 2026-12-20 实测未漂移）。入库须按上表三分切线，②③ MUST NOT 随本变更的说明打包提交，也 MUST NOT 用 `git add -p` 之外的方式糊成一枚提交。禁一切 `git commit`／`reset`／`checkout --`／`stash` 作用于 `backend/`。
+
+
+
+
+## 36. 归档后 apply 验证结论与缺陷回流（#8，2026-12-20，lead 执笔，零产品代码改动）
+
+**本节存在的理由**：§33 已把归档动作执行完，但归档后的全量验证结论此前只落在 `/tmp` 日志与对话里、台账无登记；qa 交来的 D-1…D-7 处置又分散在 §31–§35，缺一张回流向导表。本节一次登记「验证结论 + 缺陷去向」，并如实登一条本轮实跑新抓到的回归。
+
+### 36.1 当轮实跑抓到一条真红，且是归档动作自己引入的
+
+`make verify` 第一跑 → **红**：`Tests run: 1279, Failures: 1, Errors: 0, Skipped: 3`、`make: *** [Makefile:38: test-unit] Error 1`、`VERIFY_EXIT=2`。红点唯一：`OpenApiIndexTest#committedIndex_matchesInMemoryGenerationLineByLine`（`OpenApiIndexTest.java:62`），差异两行是 `contracts/index.md` 第 51/54 行的**「规格」列**——入库值 `—`、生成值 `openspec/specs/user-notifications/spec.md`。日志 `/root/workspaces/test1/lead-verify-recheck-20261220.log:666-674`、`:2115`、`:2134-2135`。
+
+**成因（不是既有红，也不是他人 WIP）**：契约总览的规格列由生成器按端点**反查稳态规格**得到；`openspec/specs/user-notifications/` 是通知链归档动作新建的，而 index 里那四条 notification 行是归档前生成的，于是稳态一出现、生成值就变了。这是 §33.8「归档还有第二步，漏了会判红」的**第二实例**——第一实例是 `contract.lock` 哈希面，这次轮到规格列。归档新建能力规格时，**契约总览有两列会随归档变动**（存在性→规格归属），一次 `make contract-doc` 全覆盖。
+
+**修法只在在册通道内**：`make contract-doc` → `CD_EXIT=0`，`sed -n '51p;54p' contracts/index.md` 复核两行规格列已为实路径。`contracts/index.md` 是生成件，**未手改一字**（手改属 `harness/guardrails.md:11` 条目5「手工编辑锁定文件/生成代码」）。
+
+### 36.2 修后复验（逐字）
+
+`make verify` → **`VERIFY_EXIT=0`**：`Tests run: 1279, Failures: 0, Errors: 0, Skipped: 3`（`:2095`）、`BUILD SUCCESS`（`:2098`）、前端 `Test Files 70 passed (70)`／`Tests 977 passed (977)`（`:2310-2311`），日志 `/root/workspaces/test1/lead-verify-recheck2-20261220.log`。与归档当轮 `/tmp/verify-archive-20261220.log:2095/:2310-2311` **逐字相等**（连日志行号都同一），即通知链归档后稳态与 A 链归档时同档、无漂移。
+
+两道全局闸口同轮实跑：`make healthcheck` → 逐字 `healthcheck: 1 WARN, 0 FAIL`、`HC_EXIT=0`（WARN 仍是 `add-spots-list-page` 无 delta，归属在 `tasks/backlog.md:146`）；`npx --no-install openspec validate --all --strict` → `Totals: 29 passed, 3 failed (32 items)`、`VA_EXIT=1`，红名逐字 `change/add-spots-list-page`、`spec/task`、`spec/toolchain`（`/tmp/va-recheck.log`），与 §0.1 基线三条相等。按在册判据以**失败项名集合**比对，MUST NOT 拿 Totals 当指纹（`tasks/backlog.md:147` 写死）。
+
+勾选面与规格面复算：`archive/2026-12-20-add-user-profile/tasks.md` 实测 `- [x]` **35** / `- [ ]` **0**（共 60 行）；稳态现算 `user-profile` 13R/38S、`homepage-site-chrome` 8R/19S、`user-notifications` 11R/31S。
+
+### 36.3 qa 缺陷回流向导（D-1…D-7 全量，逐条给落点与去向）
+
+D-1（§1.7 可失败性无红态）与 D-2（§1.6 差集判据无原始红态）→ fe 已补齐红态留档，见 §33.6，任务 #14/#15 → **闭**。D-3（§1.1 结构性无红）→ 见 §34：不放宽 `AGENTS.md:85` 规则 3、不重跑已提交能力，改用 `V11__user_profile.sql` 协同变异当场观察出红（基准 `14, Failures: 0` → 变异 `14, Failures: 1`，落点 `ProfileSchemaMigrationTest.java:181` → 还原复绿），三份日志 `profile-red-1.1-{baseline,mutation,restored-green}-20261220.log`；**范围钉死**——仅覆盖 `oneUserHasExactlyOneProfileRow` 一条，§1.1 其余运行时判据仍按间接证据计，证明域限 H2 `MODE=MySQL` → **闭（窄口径）**。D-4（§1.8 覆盖面自相矛盾）→ 口径归一 §31.2 → **闭**。D-5（§1.3 MySQL 侧三处冲突）→ §31（`:648-655`）→ **闭**。D-6（迁移测试打印区疑似硬钉）→ 复验 `ProfileSchemaMigrationTest.java:385-392` 无硬钉、`:59` 是元叙述，零改动 → **闭（原报不成立）**。D-7（守卫文件未提交 diff 归属）→ §35 按**三分**登记（本变更 / `add-attractions-module` / post-module-crud），backend 按在册禁令不提交，入库切分承接点 `tasks/backlog.md:136` → **登记式闭**（实物仍在工作树，这是授权边界而非遗漏）。
+
+**本轮新增 N-1（通知链侧，不冒充 qa 的 D 系列）**：「归档新建能力稳态规格后，契约总览的规格列会 stale，使 `make verify` 判红」。已按 `make contract-doc` 修掉并复验绿；回流动作就是把 §33.8 的「归档第二步」从「只重算 lock 哈希」扩成「哈希面 + 规格归属面两列」，登记处即本节。
+
+### 36.4 关闭 #8 自述疑点：A → B 不是两条链
+
+#8 任务描述要求「执行前先确认 A/B 两链的确切指代」。取证 `archive/2026-12-20-add-user-profile/tasks.md:8`（§0.2）原文：「…delta 见本目录 `specs/homepage-site-chrome/spec.md`。归档序 MUST 为 A → B」「归档序 A → B 仍成立，posts 那份是 ADDED 不参与顶栏二次替换」。可见 **A/B 指同一 change 内三份 delta 的合入顺序**：A＝`homepage-site-chrome` 那份 MODIFIED（要对稳态顶栏做二次替换，必须先落），B＝`posts` 那份 ADDED（不参与二次替换）；主体 `user-profile` 那份 13R/38S 不在 A/B 之争内。**不存在「B 链尚未归档」这类遗留**，该序已随 §33 归档动作完成，疑点按取证关闭。
+
+### 36.5 未闭项（本节不掩盖）
+
+1. **归档产物与本批勘误尚未入主库**：`git status --short` 实测 `?? openspec/changes/archive/2026-12-20-add-user-notifications/`、`?? openspec/specs/user-notifications/`、`?? tasks/sessions/2026-12-20-add-user-notifications.md`、`?? contracts/notification.openapi.yaml`、` M openspec/specs/homepage-site-chrome/spec.md`、` M contracts/index.md`、` M contracts/contract.lock`。两个契约件的 diff 本轮实测**只涉通知域**（lock `+1` 行 `69b64983…  notification.openapi.yaml`；index 端点数 46→50 且四条新增行全为 notification 端点），不夹带他人 WIP。处置：按 #8 在册授权（条件落地并复验通过后由 lead 执行归档并把凭据写入 commit message）与 §33.12 先例，主库单独成枚提交并推送，**`backend/`、`frontend/` 两个 submodule 指针零触碰**（在册禁令 + `tasks/backlog.md:136`）。
+2. **待人类拍板**：`add-spots-list-page` 推进或撤销（`tasks/backlog.md:146` 与 pm 裁决四第 2 条）。逾期不拍板默认转撤销路径，但撤销属破坏性操作，仍须人类或 lead 明确授权，任一工位不得顺手执行。
+3. **待后续单元**：`add-typed-controller-responses` 一链残留 6 处 guardrails `:9` 挂错（已新登记，本单元跨链不改他人记录）；暗色挂载点接通后须把新增状态色对登记进 `contrast.test.mjs`（归档件 `tasks.md:60` §6.5）。

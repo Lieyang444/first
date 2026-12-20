@@ -35,7 +35,7 @@ enabled: true
 - 成功体 = 资源本身（或视图），键名由该域契约决定；`snake_case` 与 `camelCase` 在仓内**按域并存**，改哪域就照该域契约的键名，不要全局统一。
 - **列表形态目前两域不一致**：`task` 是 `{items:[…]}`（`TaskViews.TaskListView`），`ranking` 是**裸数组** + `X-Cache` 头（契约定的是数组）。这是事实，不是范式。新接口请择一并写进该域契约；想统一两者属契约变更，要 openspec 变更 + 两侧同步。
 - 空列表返回空数组/空 `items`，**不是 404**。
-- 没有分页：无 `page` / `offset` / `cursor` / 总数字段。当前唯一的量控是 `limit`。要加分页，先开变更。
+- **分页按域分叉，不是一句「没有分页」能概括的**（此句 2026-12-20 按契约真值校正，原句「没有分页：无 `page`/`offset`/`cursor`/总数字段，唯一量控是 `limit`」在三条契约面前已失真）：`task` 无分页、`ranking` 裸数组只带 `limit`；`posts`（`contracts/posts.openapi.yaml:26-47`）与 `attractions`（`contracts/attractions.openapi.yaml:133-201`）是 `offset`+`pageSize`+`total` **与** `cursor`/`nextCursor` 并存的混合分页；`notification`（`contracts/notification.openapi.yaml:70`、`:231`）是纯 keyset——入参只有 `size`+`cursor`，响应恒 `required: [items, nextCursor]`，明令 MUST NOT 加 `total`（真实总数要么全表扫、要么随清理任务删除而漂），「还有没有下一页」只由 `nextCursor` 是否为 `null` 表达。量控件前三名并存（`limit` / `size` / `pageSize`），改哪域照哪域键名。通知域「禁 `offset`」是**该域自己的在册裁决**，MUST NOT 读成全站禁令——posts/attractions 的 `offset` 是合法在册能力。给尚无分页的端点加分页，先开变更。
 - 可空字段照常输出并带 `null`，不省略键（客户端有权无条件读该键）。
 
 ## 3. 错误体

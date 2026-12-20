@@ -88,7 +88,7 @@ enabled: true
 - `FORBIDDEN`：5 件 auth 凭据类型 + `Task` / `TaskPriority` / `RecommendSlot` 三个领域对象逐个点名禁用。
 - `EXEMPT`：登记式豁免，键是**全限定类名字符串**，值带移交的 change id 与理由。禁止用包级排除或注释形式豁免；且守卫有反向断言"豁免不再咬住东西时本身判红"，欠账结清后要记得删条目。
 - `NESTED_MAP_EXEMPTIONS`：白名单 record 的某件组件确实是开放键 `Map<String,String>` 时，按 `(record, 组件名)` 登记；口径是"键与值都恰为 String"才放行。
-- 违反 `harness/guardrails.md:9` 的动作：为了让守卫变绿而放宽判据。红名单是验收单，红名单要逐域转绿。
+- 违反 `harness/guardrails.md:8` 的动作：为了让守卫变绿而放宽判据。红名单是验收单，红名单要逐域转绿。
 
 ## 6. 测试骨架
 
