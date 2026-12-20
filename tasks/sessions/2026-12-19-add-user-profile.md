@@ -863,4 +863,8 @@ openspec/specs/user-profile/spec.md（13 Requirement / 38 Scenario），顶栏 R
 
 **一处随提交而来的自我修正（MUST 留意，可复用）**：`451bd4e` 把 §33.11 自身一并入库，而 §33.11 原文写的是「本节只交付口径、不代为执行」——那句话在写下的当刻为真、提交后即成假记录，故已就地改写为指向本节的现状描述。**留这条是为了留教训**：台账里凡出现「某动作尚未执行／由他人执行」这类**关于未来状态的陈述**，动作落地时 MUST 回改原文，否则下一个接手者读到的是假事实。这与 §33.7 的 grep 判据自我失效是同一类失效模式——**记录不会自己更新，而读者会照字面信**。
 
-**本节自身入库说明**：§33.12 与 §33.11 的修正写在 `451bd4e` 之后，由紧随其后的一枚小提交单独入库。这是有意而非遗漏：归档提交的内容应与归档动作本身一致，提交后的补记属另一件事，分提交比 amend 干净（在册规矩禁止未经要求改写历史）。
+**本节自身入库说明**：§33.12 与 §33.11 的修正写在 `451bd4e` 之后，由紧随其后的一枚小提交 `4970021` 单独入库。这是有意而非遗漏：归档提交的内容应与归档动作本身一致，提交后的补记属另一件事，分提交比 amend 干净（在册规矩禁止未经要求改写历史）。
+
+**推送已落地（同日，人类再次明示授权；本变更至此完整收口）**：`git push origin main` → `988e731..4970021  main -> main`、exit 0。推前做了两道只读核验：`git fetch origin` 后 `## main...origin/main [ahead 2]` 说明**无分叉、是快进推送**（不存在覆盖他人提交的可能）；`git remote -v` 确认唯一远端为 `origin = https://github.com/Lieyang444/first.git`。推后复验三条：`git status -sb` 首行已无 ahead/behind 标记、`git ls-remote origin refs/heads/main` = `497002100284de6e10d47a1a34551a41aa5aae9f`（远端真值即本地 HEAD）、`git ls-tree HEAD backend frontend` 仍为 `7ff0d94` / `2da3e26`。**推送方式刻意保持最小**：命令只有 `git push origin main`，不带 `--recurse-submodules`、不带 `--tags`，两个 submodule 的 HEAD（`7ff0d94` / `2da3e26`）经 `git -C <path> log -1` 与 `git submodule status` 双路确认**未新建提交、未被推送、指针未动**——这正是用户 2026-12-19 裁决「只推主库、`backend/` 不动」的执行形态。
+
+**至此本变更在册动作全部走完**：propose → apply → verify → 裁决 → 归档（含 `make contract-doc` 第二步）→ 稳态 Purpose 例外修正 → 提交 → 推送。剩余项仍只有 §33.9 那两类需要人类的：`add-spots-list-page` 提议人认领与限期二选一，以及 §30／§6.5 那批随档携带的移交项（不进稳态，由后续单元或人承接）。
