@@ -805,7 +805,7 @@ mysqlbinlog --base64-output=decode-rows -vv /tmp/wanderchina-datadir/binlog.0000
 
 ## 33.11 提交面归属二分与备好的 commit message 正文（2026-12-20 落档，此前只存在于对话中）
 
-**为什么单独落这一节**：§33.5 写了「commit message 文本备好留给用户执行时使用」，但正文当时只写在对话里、**从未落档**——会话一压缩就丢，等于把一件只有人类能做的动作留了个空引用。本节把正文与路径归属一起入档，接手者不必再重新取证。提交动作本身仍**不由本单元发起**（§30.4），且受用户在册裁决约束（`tasks/backlog.md:136`，2026-12-19「只推主库、`backend/` 不动」），本节只交付口径、不代为执行。
+**为什么单独落这一节**：§33.5 写了「commit message 文本备好留给用户执行时使用」，但正文当时只写在对话里、**从未落档**——会话一压缩就丢，等于把一件只有人类能做的动作留了个空引用。本节把正文与路径归属一起入档，接手者不必再重新取证。提交动作本身在写下本节时**不由本单元发起**（§30.4），受用户在册裁决约束（`tasks/backlog.md:136`，2026-12-19「只推主库、`backend/` 不动」），故当时只交付口径、未代为执行。**这一状态已于同日因人类明示授权而改变，实际落地结果见 §33.12**——后续读者不要把「只交付口径」当成当前事实。
 
 **主库脏面归属二分（本轮逐个 `git diff` 实测，非推测）**：本单元 12 项——`contracts/user-profile.openapi.yaml`（新增契约）、`contracts/contract.lock`、`contracts/index.md`（归档后 `contract-doc` 重生成）、`contracts/posts.openapi.yaml`（新增 `author` query 参数，其 description 自陈「`add-user-profile` 唯一新增面」）、`openspec/specs/user-profile/`（新稳态）、`openspec/specs/homepage-site-chrome/spec.md`、`openspec/specs/posts/spec.md`（两份稳态归档结果）、`openspec/changes/add-user-profile/` 的 5 个已跟踪文件之删除 ＋ `openspec/changes/archive/2026-12-20-add-user-profile/` 新增（同一移动的两侧）、`context/decisions/0014-two-layer-public-identity-nickname-and-handle.md`、`tasks/backlog.md`、`tasks/sessions/2026-12-19-add-user-profile.md`（本文件）。**非本单元 5 项，MUST NOT 混入本提交**：`openspec/changes/add-openapi-integration/tasks.md`、`openspec/changes/add-user-authentication/design.md`、`openspec/changes/add-user-direct-messages/tasks.md`、`tasks/sessions/2026-12-16-add-openapi-integration.md`（四条均属 `add-openapi-integration` 的 B1/B2/B3 裁决落地与三链 0.3 闸口勾选）、`scripts/seed_homepage.sql`（其新增注释点名归属 `homepage-top-spots-multi-sort` V7 三维榜种子，与本变更无关）。
 
@@ -850,3 +850,17 @@ openspec/specs/user-profile/spec.md（13 Requirement / 38 Scenario），顶栏 R
 本次不含 backend/ 与 frontend/ 的指针变更：用户 2026-12-19 裁决「只推主库、backend 不动」，
 两个 submodule 工作树混有他人在制 WIP（git diff --submodule 显示二者仅 dirty、指针未动）。
 ```
+
+## 33.12 提交已实际落地（2026-12-20，人类明示授权；本单元「零提交」状态在此终结）
+
+**授权口径**：用户在 lead 交付 §33.11 的归属二分与备用 message 后回复「按照你的建议来」，指向 lead 当轮末尾那句「如果您授权我把提交这一步代做，明确说一句即可」——即授权 lead 按 §33.11 的路径清单、以及「`tasks/backlog.md` 整份入、不做 `git add -p` 切片」的推荐口径执行主库提交。这条授权**只覆盖提交动作本身**：不改变 §33.10 那条 Purpose 豁免的一次性性质，也不构成对 `backend/`、`frontend/` 的任何触碰授权。
+
+**落地结果**：`git commit -F <workspace 根>/commit-msg-add-user-profile.txt` → **`451bd4e`** `feat(user-profile): 落地本人资料读写与公开主页能力，归档 add-user-profile（A 链第一步）`，父提交 `988e731`（上一变更 `add-openapi-integration` 的契约入库提交）。仓库无自定义钩子（`core.hooksPath` 未设、`.git/hooks` 下仅 `.sample`），故无钩子介入提交。暂存面实测 **21 files changed, 2303 insertions(+), 123 deletions(-)**；git 自动把归档识别为三处 rename（`design.md` 69%、`specs/homepage-site-chrome/spec.md` 89%、`specs/user-profile/spec.md` 87%），另 `proposal.md` / `tasks.md` 因改动比例超阈值未配对成 rename 而记为一删一增——合计仍是「一次移动」，不是内容丢失。message 正文逐字取自 §33.11 的代码块。
+
+**提交前后各跑一次的边界自证（本次唯一防越界闸）**：暂存后用 `git diff --cached --name-only | grep -E '^(backend|frontend)'` 确认**零命中**（两个 submodule 未被 stage，符合在册裁决），同时确认 5 项他单元路径此刻仍为 ` M` 未入暂存面。提交后 `git status --short` 剩 7 条，逐条与本单元无关且与 §33.11 所列完全一致：`backend`、`frontend`（均仅工作树 dirty、指针未动）、`openspec/changes/add-openapi-integration/tasks.md`、`openspec/changes/add-user-authentication/design.md`、`openspec/changes/add-user-direct-messages/tasks.md`、`tasks/sessions/2026-12-16-add-openapi-integration.md`、`scripts/seed_homepage.sql`。**本节最重要的断言：本单元在 `451bd4e` 之后主库不再有任何未入库的本单元改动。**
+
+**提交后收口判据复跑（当轮实测）**：`openspec validate --all --strict` → `Totals: 29 passed, 3 failed (32 items)`，`✗` 仍为 `change/add-spots-list-page` ＋ `spec/task` ＋ `spec/toolchain` 三条既有红；`make healthcheck` → `1 WARN, 0 FAIL`；`git ls-files --error-unmatch openspec/specs/user-profile/spec.md` 成功，即稳态规格**已从提交前的未跟踪 `??` 转为已跟踪**——这顺带解除 §33.10 的一条取证限制：此后对该文件 `git diff` 有效，不再必须走「计数＋mtime 两路自证」。
+
+**一处随提交而来的自我修正（MUST 留意，可复用）**：`451bd4e` 把 §33.11 自身一并入库，而 §33.11 原文写的是「本节只交付口径、不代为执行」——那句话在写下的当刻为真、提交后即成假记录，故已就地改写为指向本节的现状描述。**留这条是为了留教训**：台账里凡出现「某动作尚未执行／由他人执行」这类**关于未来状态的陈述**，动作落地时 MUST 回改原文，否则下一个接手者读到的是假事实。这与 §33.7 的 grep 判据自我失效是同一类失效模式——**记录不会自己更新，而读者会照字面信**。
+
+**本节自身入库说明**：§33.12 与 §33.11 的修正写在 `451bd4e` 之后，由紧随其后的一枚小提交单独入库。这是有意而非遗漏：归档提交的内容应与归档动作本身一致，提交后的补记属另一件事，分提交比 amend 干净（在册规矩禁止未经要求改写历史）。
