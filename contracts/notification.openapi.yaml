@@ -1,0 +1,498 @@
+# user-notifications 域公开 HTTP 契约（change: add-user-notifications，tasks §2.1）。
+# 出参形状是后端 notification 包的具名 record（NotificationViews 的五件 + 两件错误体），
+# 键集与键序在线上级由该变更的 HTTP 判据逐字钉死；本文件是 wire 形状的唯一出处：
+# 后端实现、前端 zod 镜像与 NotificationOpenApiContractTest.LOCKED_SHA256 三处都指向它，
+# 改本文件必须同步 contracts/contract.lock 的那一行与该常量（变更即 diff 评审）。
+# 键名一律 camelCase：本域与 posts 同族（api-conventions §2「改哪域就照该域契约的键名，
+# 不要全局统一」），不继承 auth / userprofile / city 的 snake_case。
+openapi: 3.0.3
+info:
+  title: user notifications API
+  version: 1.0.0
+  description: |
+    通知能力面：四条端点、七枚错误码、两种失败外壳。它只覆盖**帖子域**产生的通知（赞／评论／收藏）
+    与站内公告（announcement）；私信、景点、行程等其它域今天一条通知都不产生，接入时各自扩
+    category 与 NotificationType 枚举，MUST NOT 由本文件替它们预先声明无判据的死档位。
+
+    安全边界：本文件所有对象 schema 均 additionalProperties: false。领域对象的两列
+    （接收人 id、内部聚合键）**不在任何出参里**——前者是标识符泄露，后者会把一个实现细节
+    变成客户端要依赖的契约。因此「少两列」这件事在本文件里是显式的，不靠实现自觉。
+
+    可空性只用 nullable 表达：可空键必出现在响应里、值可为 null，MUST NOT 靠省略键表达「没有」。
+    最后一页的 nextCursor 尤其如此——它必须**在**且为 null，客户端因此可以无条件读这两个键。
+
+    未读态 read 是**服务端算的**，判据是 read_at IS NULL AND created_at > watermark 两半，
+    其中 watermark 是「全部已读」推进的用户级水位线。客户端 MUST NOT 拿 readAt 自行判未读：
+    判得出 readAt == null，判不出被水位线抹平的那一半，两个真值会长期不等。
+
+    「全部已读」只清**当前分类**，且对通知行零写入（无批量 UPDATE）：它是游标表一行的水位推进。
+    后果如实登记——水位是用户级单行，若另一分类里存在创建得更早的行，它会被同一次推进推出未读。
+    分类维度水位属独立的迁移变更（要给游标表加列并改主键），不在本变更内。
+
+    错误体只有两种外壳：{error, detail}（401／403／422 全部）与 {error, notificationId}（404）。
+    两档必须分开：把 404 并进 {error, detail} 就得在 detail 里塞定位符，那会让「库内没有这个 id」
+    与「这个 id 形态非法」在字节上分叉，而那个差值正是存在性探测的读数计。
+    404 的 notificationId 回显被寻址的那串，截断至 64 码点。
+
+    参数档位取 422 而不是 400：INVALID_SIZE / INVALID_CATEGORY / INVALID_CURSOR / INVALID_READ_FLAG
+    都是「请求语法完全正确、语义不接受」，正落在 422 的定义域。走 400 就等于把它交给框架的
+    类型转换失败去产生，而那条路的错误体是框架默认的一族键，键名与键序都不受本域控制。
+    配套口径：size 在本文件里声明为 **type: string**——它是原始查询参数，服务端自己判缺席、
+    边界与形态；声明成 integer 会让非数字输入长出框架的 400，本域的参数错误码从此长不出来。
+    越界 MUST NOT 静默回落默认值：只有**缺席**才回落 20。
+
+    directMessages 本单元**恒为 0**。私信会话表属另一条链的迁移，本域算不出这一维；0 是
+    「站内无私信」的当期真值而不是占位假数，两键形状一次定死可免那条链接管时再改一次锁值。
+    它由 C 链接管时改成真计数，届时要同步的是本文件的 description、锁值与该常量的三处。
+
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: notifications
+    description: 通知列表与两种已读写入（列表匿名可读，三条写入与汇总凭据必需）
+  - name: unread
+    description: 顶栏红点用的未读汇总（凭据必需，不复用列表的匿名可读口径）
+
+paths:
+  /api/notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: 一页通知（keyset 游标分页；匿名可读，认不出人照常 200）
+      description: |
+        匿名读者拿到的是 items 为空数组、nextCursor 为 null 的 200，MUST NOT 401：
+        这一格回答的是「这里没有你要看的东西」，不是「你没登录」。后端因此对匿名分支一次数据库都不碰。
+        排序键只有一个（id 倒序），偏移分页明令禁用。空外壳仍是两键，不是 404、不是裸数组。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Category'
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            上一页响应给出的 nextCursor 原值。不透明：客户端 MUST NOT 解析其内容、MUST NOT 自造。
+            缺席即第一页；解不开取 422 INVALID_CURSOR，MUST NOT 回落首页（那会让客户端以为自己
+            站在第一页之后的某个位置），也 MUST NOT 冒成 500。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: NotificationPage，恒两键 items / nextCursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '403':
+          $ref: '#/components/responses/ChainMisconfiguration'
+        '422':
+          $ref: '#/components/responses/Rejected'
+
+  /api/unread-summary:
+    get:
+      operationId: getUnreadSummary
+      tags: [unread]
+      summary: 顶栏两枚红点的数字（恰两键、固定序）
+      description: |
+        认不出人取 401，MUST NOT 降级成两个 0——那是「你没登录」而不是「你没有未读」，
+        两件事在界面上必须由不同状态区分（这一条与列表端点的匿名可读刻意不同）。
+        notifications 取全部分类，与 PUT …/read 回执里的 unreadCount 同源同值。
+        服务端 MUST NOT 把它截断成 99+：截断归前端展示层，做在服务端会让通知页 Tab
+        与顶栏拿到两个不同真值。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: UnreadSummary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /api/notifications/read-all:
+    put:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      summary: 清掉一个分类的未读（推进水位线一行，对通知行零写入）
+      description: |
+        无请求体。category 是**必填**查询参数：它决定水位推到哪一刻，「清哪个 Tab」不能替用户猜，
+        缺席也取 422 INVALID_CATEGORY。
+        实现是一句游标表的 upsert，MUST NOT 对通知表做批量 UPDATE——判据不是性能而是
+        「通知行的 updated_at 逐字未变」这条对外承诺：批量 UPDATE 之后的未读数与水位线写法
+        给出的观察结果完全相同，只有行快照能把两种实现区分开。
+        水位只允许前进（谓词带 watermark < ?），重复点击与并发点击都不会把已推过的水位拉回来。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Category'
+      responses:
+        '200':
+          description: ReadAllResult；unreadCount 是该分类清完之后的剩余未读，恒为 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadAllResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Rejected'
+
+  /api/notifications/{id}/read:
+    put:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: 双向切换单条已读态（标未读 = 清空 read_at），回执全分类未读数
+      description: |
+        判定顺序是对外契约：先认人（401）→ 再认行（404）→ 再认归属（403）→ 再校验请求体（422）→ 才写库。
+        因此「匿名 + 一个不存在的 id」拿到 401 而不是 404；因此 403 必然不留下任何写入
+        （一个先写库再判归属的实现会真的改坏别人的行，然后回一条完全正确的 403——只看状态码它是全绿的）。
+        路径段按原文寻址：不是合法 id 与库内不存在合流成同一个 404，本域不给寻址失败开 400 档。
+        read 只认真正的 JSON 布尔：缺键、null、"true"、1 四种形状合流为 422 INVALID_READ_FLAG。
+        这条存在的全部理由是漏写字段的默认值方向——漏键一旦被读成 false，一次「什么都没写」的请求
+        会真的让未读数回升，症状与用户主动点「标未读」逐字相同、无从归因。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 通知 id。超 64 码点者按码点截断后回显在 404 的 notificationId 里。
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadUpdateRequest'
+      responses:
+        '200':
+          description: ReadUpdateResult；unreadCount 是**全部分类**未读总数，与 /api/unread-summary 同值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadUpdateResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Rejected'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        与认证域契约声明的同一个方案（不透明 access 令牌，会话状态入库以支持即时吊销）。
+        请求头形态 Authorization: Bearer <access>；这里只有占位符，没有任何可回放的样例值。
+
+  parameters:
+    Size:
+      name: size
+      in: query
+      required: false
+      description: >-
+        一页条数，合法区间 1..50，缺席取 20。**声明为 string 是刻意的**（见 info.description）：
+        非数字与越界都要由本域判成 422 INVALID_SIZE，而不是由框架判成 400。
+        越界 MUST NOT 静默夹到边界值——「客户端提了一个不能被满足的要求」与「客户端没有意见」
+        是两件事，把前者按后者处理等于替客户端改掉它写下来的数。
+      schema:
+        type: string
+        pattern: '^-?[0-9]{1,3}$'
+    Category:
+      name: category
+      in: query
+      required: false
+      description: >-
+        分类，即前端 Tab 维度。**缺席 = 不过滤**（列表的「全部」Tab），**非法 = 422
+        INVALID_CATEGORY**，MUST NOT 把非法当成缺席处理——后者的症状是用户点「系统」却看到全部，
+        且响应看起来完全正常。在 read-all 上本参数是必填的，那里缺席也判 INVALID_CATEGORY。
+      schema:
+        type: string
+        enum:
+          - interaction
+          - system
+
+  schemas:
+    # ── 出参：列表外壳与逐条视图 ────────────────────────────────
+    NotificationPage:
+      type: object
+      description: >-
+        列表外壳，恒两键、固定序 items → nextCursor。MUST NOT 加 total（真实总数要么全表扫、
+        要么随清理任务删除而漂）；「还有没有下一页」只由 nextCursor 是否为 null 表达。
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: 本页通知，id 倒序；空结果是空数组而不是 null、不是 404
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        nextCursor:
+          type: string
+          nullable: true
+          description: >-
+            取本页最后一行的 id 编出的不透明游标；**没有下一页时该键必在且值为 null**。
+            客户端 MUST NOT 解析其内容或自造。
+    NotificationItem:
+      type: object
+      description: >-
+        一条通知，恰十三键、固定序（组件声明序就是 wire 键序）。actorLabel 与 actorLabels
+        同时给不是冗余：前者给「谁赞了你」这一行的单个名字，后者给聚合行「A、B 等 3 人赞了你」的
+        展开态。让前端从后者自取第一个等于把「取哪个」交给客户端，而聚合行的 actorLabels
+        可能因列宽上限截断而短于 aggregatedCount（见下），两种情况下取法并不相同。
+      additionalProperties: false
+      required:
+        - id
+        - category
+        - type
+        - actorLabel
+        - actorLabels
+        - aggregatedCount
+        - targetType
+        - targetId
+        - snapshotTitle
+        - snapshotExcerpt
+        - read
+        - createdAt
+        - readAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 通知 id，用于 PUT …/api/notifications/{id}/read 寻址
+        category:
+          type: string
+          enum:
+            - interaction
+            - system
+          description: 分类，与查询参数 category 同一册值（线上小写）
+        type:
+          type: string
+          description: >-
+            事件类型，同时是文案渲染键。本域今天发出 post_liked、post_commented、post_bookmarked、
+            announcement 四值。**刻意不加 enum**：取值集合的归属在帖子侧各写入方与运营侧，
+            在这里闭合一份枚举就会出现第二处真值，而新增一值属另一个变更。
+        actorLabel:
+          type: string
+          nullable: true
+          description: >-
+            触发人展示名，后端算好的唯一降级结果（昵称 → 邮箱掩码标签 → 缺省标签）。
+            前端只渲染、MUST NOT 自行降级或再拼一次。它 MUST NOT 含完整邮箱或域名，也 MUST NOT
+            是用户 id。announcement 没有触发人，此键为 null。
+        actorLabels:
+          type: array
+          description: >-
+            聚合行的触发人展示名集合，非聚合行是单元素或空数组（不是 null）。
+            元素数可以少于 aggregatedCount——触发人集合有列宽上限，超限即停止追加、只保计数，
+            所以计数才是权威，本数组只是可展示的样本。
+          items:
+            type: string
+        aggregatedCount:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 这一行吸收了几次互动；未聚合时为 1。文案里的数字必须取它，不取 actorLabels 长度
+        targetType:
+          type: string
+          description: 被互动对象的类别（今天恒 post）。刻意不可空——「这条通知关于哪一类东西」要始终说得出口
+        targetId:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 1
+          description: 被互动对象的 id；announcement 没有对象，故可为 null
+        snapshotTitle:
+          type: string
+          nullable: true
+          description: 被互动内容标题的**冻结快照**（原内容后来被改或被删都不回填），故可空
+        snapshotExcerpt:
+          type: string
+          nullable: true
+          description: 被互动内容摘要的冻结快照，落库时截前 120 字
+        read:
+          type: boolean
+          description: >-
+            服务端算的未读反态（含水位线那一半）。MUST NOT 由前端拿 readAt 自行判——
+            判得出 readAt == null，判不出「全部已读」推过的水位。
+        createdAt:
+          type: string
+          format: date-time
+          description: 创建时刻，ISO-8601 UTC；列是 DATETIME(3)，因此精度到毫秒
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            逐条已读时刻。null 就是「未读」这个业务态本身，不是「忘了填」；
+            标未读就是把这一列清回 null。注意 readAt 为 null 不等于 read 为 false 的反面
+            ——还有水位线那一半，见 read 的说明。
+
+    # ── 出参：三种回执，各对应一条写入／汇总端点 ────────────────
+    ReadUpdateResult:
+      type: object
+      description: 逐条切换的回执，恰两键。
+      additionalProperties: false
+      required: [read, unreadCount]
+      properties:
+        read:
+          type: boolean
+          description: 本次写入后的状态，就是请求里那个 read 的读回值
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            **全部分类**未读总数，与 GET /api/unread-summary 的 notifications 同一个真值。
+            取本条所属分类的计数是不行的：顶栏那枚红点读的就是全分类，切换一条之后让两个真值不一致，
+            等于把「红点和列表对不上」这条在册 bug 直接写进契约。
+    ReadAllResult:
+      type: object
+      description: 按分类全已读的回执，恰两键：清的是哪个 Tab、清完之后那个 Tab 还剩几未读。
+      additionalProperties: false
+      required: [category, unreadCount]
+      properties:
+        category:
+          type: string
+          enum:
+            - interaction
+            - system
+          description: 本次清掉的分类，回显请求里的值（线上小写）
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            该分类清完之后的剩余未读。当前实现恒为 0（水位推到该分类现有行的最后一刻），
+            但它是**服务端计数**而不是常量：客户端要读它，而不是假设它等于 0。
+    UnreadSummary:
+      type: object
+      description: 顶栏两枚红点的数字，恰两键、固定序 notifications → directMessages。
+      additionalProperties: false
+      required: [notifications, directMessages]
+      properties:
+        notifications:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            全部分类的未读通知条数，**不在服务端截断**（99+ 归前端：一级入口只给红点、
+            二级给数字）。与 PUT …/read 回执里的 unreadCount 同源同值。
+        directMessages:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            未读私信条数。**本单元恒为 0**：私信会话表属另一条链的迁移，本域算不出这一维，
+            而两键形状一次定死可免那条链接管时再改一次锁值。0 是「站内无私信」的当期真值，
+            不是占位假数，也不是「本域偷偷查了一张不存在的表」的结果。
+
+    # ── 入参 ────────────────────────────────────────────────────
+    ReadUpdateRequest:
+      type: object
+      description: >-
+        逐条切换的请求体，恰一键。read 只认真正的 JSON 布尔；缺键、null、"true"、1
+        四种形状合流为 422 INVALID_READ_FLAG（理由见该端点的 description）。
+      additionalProperties: false
+      required: [read]
+      properties:
+        read:
+          type: boolean
+          description: true = 标已读（写 read_at 时刻）；false = 标未读（清空 read_at）
+
+    # ── 错误：两种外壳，两档语义 ────────────────────────────────
+    Error:
+      type: object
+      description: >-
+        恰两键、固定序 error → detail（record 声明序，禁无序映射）。不含堆栈、SQL、类名、内部路径。
+        401／403／422 三类共用本形状：它们对客户端是同一类信息「你的请求哪儿不对、怎么改」，
+        差别只在状态码与码名。
+      additionalProperties: false
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          # 块式而非行内枚举：消费侧的枚举抽取器认 `enum:` 独占一行 + `- 成员` 的在册写法
+          # （auth / home-ranking / user-profile 三份皆如此），行内数组会被判成「找不到 enum 键」。
+          enum:
+            - UNAUTHENTICATED
+            - NOTIFICATION_FORBIDDEN
+            - INVALID_SIZE
+            - INVALID_CATEGORY
+            - INVALID_CURSOR
+            - INVALID_READ_FLAG
+          description: >-
+            封闭六枚，与域内错误枚举逐值相等；新增码须改本文件并重算锁值。
+            NOT_FOUND 不在其中——404 走下面那个两键形状，本枚举里也没有它。
+        detail:
+          type: string
+          description: >-
+            给人读的中文；机器判据只依赖 error 码。四枚 422 的文案不回显用户提交的原始值
+            （那串东西可能极长，也不该被抄进日志与界面）。
+    NotFound:
+      type: object
+      description: >-
+        404 专用，恰两键、固定序 error → notificationId。与 Error 不同形是本仓既有的
+        「资源不存在」档位（回显定位符、没有 detail）：不可寻址这件事不需要一句中文解释，
+        需要的是被请求的那个标识。
+      additionalProperties: false
+      required: [error, notificationId]
+      properties:
+        error:
+          type: string
+          enum:
+            - NOTIFICATION_NOT_FOUND
+        notificationId:
+          type: string
+          description: >-
+            被请求的那一串的原样回显，截断至 64 个**码点**（不是 UTF-16 code unit：按 char 截
+            可能把增补字符劈成半个孤立代理项，那串东西进了 JSON 就是非法字符）。
+            「库内不存在」与「形态非法」在此同形同值，因此这个响应不能被当成存在性探针的读数。
+
+  responses:
+    Unauthenticated:
+      description: >-
+        凭据不可用。本域只有这一句 401，不分成因分档：无 authorization 头、前缀非 Bearer、
+        令牌值为空、认证接缝未装配、令牌不存活这几种情形在响应上逐字节不可分辨。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: >-
+        行存在但不属于调用者。它与 404 刻意是两个档位、两种体（本档 {error, detail}、
+        404 是 {error, notificationId}），不可合并：合并就等于对外承认「别人的通知」
+        与「不存在的通知」是同一件事。本档 MUST NOT 留下任何写入——判定顺序保证写库排在归属判定之后。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Rejected:
+      description: >-
+        语义不接受而语法完全正确（422）：size 非数字或越界、category 非法或该必填时缺席、
+        游标解不开、read 不是 JSON 布尔。四枚码共用这一档与本外壳。
+        它 MUST NOT 是框架默认体的 400——那条路的键名与键序都不受本域控制。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 该通知不可寻址；回显被寻址的那串，两种成因同形
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NotFound'
+    ChainMisconfiguration:
+      description: >-
+        安全链漏放行的**配置事故**形态：响应体为空（去空白后是空串），没有 {error, detail}。
+        它不是业务态、不是未登录、也不是空数据；出现即说明这条匿名公开路径没被放行，
+        消费侧归为通用失败并记一条实现侧日志，用户侧不出任何诊断细节。
+        本响应刻意不带 content——「空体」正是它的全部形状。

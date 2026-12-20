@@ -9,7 +9,7 @@
 
 `稳态规格出处` = `openspec/specs/**/*.md` 中逐字写出该端点路径模板（变量名归一后精确相等）的规格文件；多个用 ` + ` 连接。`—` 表示该端点尚未出现在任何稳态规格里——通常是它所属的变更还在途、尚未归档进 `openspec/specs/`，不等于“该行为没有规格约束”。
 
-## 端点总览（46 条 operation）
+## 端点总览（50 条 operation）
 
 | 方法 | 端点 | 契约文件 | operationId | 稳态规格出处 | 锁值 |
 | --- | --- | --- | --- | --- | --- |
@@ -48,6 +48,10 @@
 | DELETE | `/api/admin/recommend-slots/{id}` | `home-ranking.openapi.yaml` | `deleteRecommendSlot` | `—` | `864af506` |
 | GET | `/api/home/hot-posts` | `home-ranking.openapi.yaml` | `getHotPosts` | `openspec/specs/homepage-data-aggregation/spec.md` | `864af506` |
 | GET | `/api/home/top-spots` | `home-ranking.openapi.yaml` | `getTopSpots` | `openspec/specs/homepage-data-aggregation/spec.md` + `openspec/specs/homepage-top-spots/spec.md` + `openspec/specs/typed-response-surface/spec.md` | `864af506` |
+| GET | `/api/notifications` | `notification.openapi.yaml` | `listNotifications` | `openspec/specs/user-notifications/spec.md` | `69b64983` |
+| PUT | `/api/notifications/read-all` | `notification.openapi.yaml` | `markAllNotificationsRead` | `—` | `69b64983` |
+| PUT | `/api/notifications/{id}/read` | `notification.openapi.yaml` | `markNotificationRead` | `—` | `69b64983` |
+| GET | `/api/unread-summary` | `notification.openapi.yaml` | `getUnreadSummary` | `openspec/specs/user-notifications/spec.md` | `69b64983` |
 | GET | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
 | POST | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
 | GET | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
