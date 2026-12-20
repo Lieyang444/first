@@ -1,0 +1,578 @@
+# user-profile 域公开 HTTP 契约（change: add-user-profile，tasks §2.1）。
+# 出参形状是后端 userprofile 包的两份具名 record（本人视角 ProfileView / 他人视角 ProfilePublicView），
+# 键集与键序在线上级由 change §1 的 HTTP 判据逐字钉死；本文件是 wire 形状的唯一出处：
+# 后端实现、前端 zod 镜像与 ProfileOpenApiContractTest.LOCKED_SHA256 三处都指向它，
+# 改本文件必须同步 contracts/contract.lock 的那一行与该常量（变更即 diff 评审）。
+# 键名一律 snake_case：本域是新建域、无历史消费者，不继承认证域 UserPublic 的 camelCase
+# （api-conventions §2「改哪域就照该域契约的键名，不要全局统一」）。
+# 本域刻意不发公开「批量摘要」HTTP 端点：40 个 Scenario 无一条覆盖它，发出去就是无判据的死面；
+# 批量展示名只作后端内网端口存在（复用文章域那个只读解析端口）。详见 info.description 末段。
+openapi: 3.0.3
+info:
+  title: user profile API
+  version: 1.0.0
+  description: |
+    用户资料能力面：六条端点、四种失败形态。它与认证域完全正交——认证域的对外视图
+    （id / email / status / created_at 四键）在本变更里零改动，本文件也不声明它的任何端点；
+    两份资料视图是另立的具名出参，扩认证视图曾经被否（多一个键就是放开一个白名单键）。
+
+    安全边界：本文件所有对象 schema 均 additionalProperties: false，且**本人视角与他人视角是两份
+    schema**，不是同一份加可选键——私密与派生字段的差集恰为 {user_id, updated_at}，只出现在
+    ProfileView 一侧。可空性只用 nullable 表达：可空键必出现在响应里、值可为 null，
+    MUST NOT 靠省略键表达「没有」。因此客户端可无条件读该键，这份契约就是它的读权限依据。
+    唯一的例外是 FieldErrors.errors——那是一个「字段名 → 中文文案」的开放映射，
+    additionalProperties 在那里必须是 string 而不是 false，这是形状本身要求的。
+
+    错误码只有三枚：PROFILE_NOT_FOUND（404）、HANDLE_TAKEN（409）、RENAME_THROTTLED（429）。
+    INVALID_HANDLE 刻意**不进**这个枚举。它的实际响应是 400 的字段级体 {"errors":{"handle":"…"}}，
+    与另外三枚的 {error, detail} 是两种形状、两个状态码；把同一个成因同时写进枚举又留在字段级，
+    等于对外宣称存在一条永远不会发出的响应，客户端会去分支一个死档位。字段级失败一次只报一个字段
+    （errors 至多一键），这与仓内任务域/文章域的既有档位一致；本域 MUST NOT 混用 422 INVALID_PAYLOAD。
+
+    长度度量口径全部是 Unicode 码点，不是 UTF-16 code unit 也不是字节：昵称 2–24、简介 ≤150、
+    handle 4–15。OpenAPI 的长度关键字按 Unicode 字符计数，与本口径同向，因此这里声明的
+    minLength / maxLength 与服务端判定等价；emoji（非 BMP 字符）计为 1。
+
+    展示名 display_name 是后端算好的**唯一**降级结果（昵称 → 邮箱掩码标签 → handle），
+    前端只渲染、不再自行降级：两处作者位出现两套标识是这条设计要防的事故。它恒非 null。
+
+    改名频率（昵称 7 天 ≤ 2 次、handle 30 天 ≤ 1 次）只以 429 + Retry-After 表达，
+    响应体里没有任何「剩余额度」「窗口天数」字段——客户端计算等待时长只能读那个响应头。
+
+    401 不复用本域 Error：本域那三枚码没有任何一枚描述「凭据不可用」，把 401 挂到带该枚举的
+    schema 上等于谎称 401 的 error 是它们之一。故另有 Unauthenticated 组件（error 只可能是一枚
+    UNAUTHENTICATED），且其 detail 是固定的一句中文、不随五种成因分档——无 authorization 头、
+    前缀非 Bearer、令牌值为空、认证接缝未装配、令牌不存活这五种情形在响应上逐字节不可分辨。
+
+    两条匿名端点（GET /api/users/{handle}、GET /api/interest-tags）声明 security: []，
+    匿名请求 MUST NOT 得到 401。它们另各声明一个空响应体的 403：那是安全链漏放行时的
+    **配置事故**形态而不是业务态，写进契约是为了让「空体 403」在消费侧有明确的归类依据
+    （既不是未登录也不是空数据），并留下实现侧日志证据。
+
+    本域不发公开批量摘要端点（见文件头注）：他人主页按 handle 单个寻址，作者名的批量解析
+    只发生在后端内部。
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: profile
+    description: 本人资料的读与三条彼此独立的写（凭据必需）
+  - name: directory
+    description: 匿名可读的他人主页与兴趣标签字典（无需任何凭据）
+
+paths:
+  /api/me/profile:
+    get:
+      operationId: getMyProfile
+      tags: [profile]
+      summary: 本人资料全量视图（含私密与派生字段）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: ProfileView，十一键有序；未设置的可空键出 null 不出缺席
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    put:
+      operationId: updateMyProfile
+      tags: [profile]
+      summary: 整体替换昵称与简介（不含 handle、不含兴趣——那是另两条 PUT）
+      description: |
+        请求体即新全集：两键都必给，null 表示清空该字段（回到未设置态，展示名随后走降级链）。
+        本动作与 PUT /api/me/handle、PUT /api/me/interests 彼此独立判定、独立提交，
+        任一动作失败 MUST NOT 回滚另两者已提交的结果。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: 写入后的全量视图（客户端用它整体覆盖本地态，不做本地合并）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileView'
+        '400':
+          $ref: '#/components/responses/FieldRejected'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RenameThrottled'
+
+  /api/me/handle:
+    put:
+      operationId: updateMyHandle
+      tags: [profile]
+      summary: 改寻址标识（全站唯一，先归一为小写再判重）
+      description: |
+        判重发生在小写归一之后：提交 Alice_01 而库内已有 alice_01 算冲突，不会写出第二条记录；
+        归一后合法的值以小写落库。展示名（nickname）可以重复，本端点与它无关。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandleUpdateRequest'
+      responses:
+        '200':
+          description: 写入后的全量视图，handle 为归一后的小写值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileView'
+        '400':
+          description: |
+            形态非法（含连字符、长度越界、含大写之外的非法字符）→ {"errors":{"handle":"中文文案"}}，
+            至多一键。这是字段级校验，**不**走 {error, detail}，也**不**在错误枚举里出现：
+            理由见 info.description 关于 INVALID_HANDLE 的一段。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: |
+            HANDLE_TAKEN——该 handle 已被另一个仍存活的主体占用。消费侧把它标在 handle 输入框
+            （字段级），MUST NOT 呈现整页错误、MUST NOT 渲染 detail 原文。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RenameThrottled'
+
+  /api/me/interests:
+    put:
+      operationId: replaceMyInterests
+      tags: [profile]
+      summary: 整批替换兴趣标签（请求体即新全集，天然幂等）
+      description: |
+        空数组是合法值，语义是清空全部。同一集合连续提交两次，响应相同、行数不变、
+        不产生重复条目——这是整批替换（而非增删语义）换来的免费幂等，消费侧因此不需要重试策略。
+        单次最多 5 个标签；本域没有「累计上限」这种第二档位（整批替换后总量恒 ≤ 5，
+        再写一个总量约束是空头承诺）。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterestReplaceRequest'
+      responses:
+        '200':
+          description: 写入后的全量视图，interests 为替换后的全集（数组序不在本契约的承诺范围，口径同 `/api/interest-tags` 的说明）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileView'
+        '400':
+          description: |
+            字段级失败，归字段 tag_ids，至多一键。触发面三类：数组超 5 项、含重复 id、
+            含不在标签字典里的 id。「字典里没有这个标签」与「一次选太多」在这里同形，
+            都不进 {error, detail} 那三枚枚举（与 INVALID_HANDLE 同一口径）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /api/users/{handle}:
+    get:
+      operationId: getUserByHandle
+      tags: [directory]
+      summary: 他人公开主页（匿名可读；私密与派生字段不出现在响应里）
+      description: |
+        路径变量名与契约逐字一致（handle），不是主体 id。归一为小写的 handle 才是可寻址值，
+        因此消费侧传大写串通常得到 404——本端点不做入参归一，归一只发生在写入侧。
+      security: []
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          description: 寻址标识；未归一，形态非法与库内不存在合流为同一 404（不给出「存在但非法」的 oracle）
+          schema:
+            type: string
+      responses:
+        '200':
+          description: |
+            ProfilePublicView，九键有序，与本人视角的差集恰为 {user_id, updated_at}。
+            未设置简介与头像时 bio / avatar_key 两键仍在场、值为 null。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePublicView'
+        '403':
+          $ref: '#/components/responses/ChainMisconfiguration'
+        '404':
+          description: |
+            PROFILE_NOT_FOUND——「不可寻址」，不是空态。体恰两键、固定序 error → handle，
+            回显值截断至 64 码点（防超长入参变成放大响应）。体里不出现字符串 404。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileNotFound'
+
+  /api/interest-tags:
+    get:
+      operationId: listInterestTags
+      tags: [directory]
+      summary: 兴趣标签字典（匿名可读；两级结构，供资料编辑页渲染选择器）
+      description: |
+        两级平铺在一个裸数组里：一级条目 parent_name 为 null，二级条目的 parent_name 是其父级的名字。
+        不做嵌套、不分组——字典是静态小表，两级之外的层级不存在。
+        用名字而不是父级 id 表达父子关系是裁决后的口径：消费侧要渲染的是「一级 / 二级」两行文字，
+        给 id 就逼它自己再查一次字典，而它手上已经有整张表。
+        本端点无查询参数、无分页、无量控参数（整张字典就是全部产物）。
+        本契约刻意**不声明数组序**：OpenAPI 不保证数组顺序，写「一级在前、紧跟其二级、按 sort 升序」
+        只会得到一条判不了红的约束；实际序由 HTTP 判据在实现侧钉死。
+        字典为空则编辑页无从选择，故种子与建表同批落库（条目数 24–36，那条判据在迁移层）。
+      security: []
+      responses:
+        '200':
+          description: 全量字典，裸数组、无外壳；空字典是空数组而不是 404，也不是 null
+          content:
+            application/json:
+              schema:
+                type: array
+                description: 本域集合出参一律裸数组（与仓内既有匿名公开读的形态同形），不引入 {items} 外壳
+                items:
+                  $ref: '#/components/schemas/InterestTagRef'
+        '403':
+          $ref: '#/components/responses/ChainMisconfiguration'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        与认证域契约声明的同一个方案（不透明 access 令牌，会话状态入库以支持即时吊销）。
+        请求头形态 Authorization: Bearer <access>；这里只有占位符，没有任何可回放的样例值。
+
+  schemas:
+    # ── 出参：两份资料视图，差集固定 ─────────────────────────────
+    ProfileView:
+      type: object
+      description: >-
+        本人视角，十一键、键序即 wire 键序。比他人视角多出 user_id 与 updated_at 两键
+        （差集恰为 {user_id, updated_at}，不多不少）：前者是「我是谁」的自我标识，
+        后者是给自己看的最后修改时间。两者都不出现在 ProfilePublicView 里。
+      additionalProperties: false
+      required: [user_id, handle, nickname, display_name, bio, avatar_key, interests,
+                 post_count, bookmark_count, updated_at, created_at]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+          description: 主体 id，与认证域对外视图的 id 同源；改名不换 id、不重新注册即不换主体
+        handle:
+          type: string
+          nullable: true
+          pattern: '^[a-z0-9_]{4,15}$'
+          description: >-
+            全站唯一的寻址标识，只可能是归一后的小写形态，故该 pattern 对非 null 值恒成立。
+            可以为 null——注册流程不收集它，未设置的账号不可被 /u/{handle} 寻址。
+        nickname:
+          type: string
+          nullable: true
+          minLength: 2
+          maxLength: 24
+          description: 展示名，允许与他人重复；长度按 Unicode 码点计（emoji 计 1）；未设置为 null
+        display_name:
+          type: string
+          description: >-
+            唯一的展示名解析结果，非 null。降级链固定为 nickname → 邮箱掩码标签
+            （邮箱本地部分前 3 码点 + 掩码后缀）→ handle，实现位置只有一处，
+            消费侧 MUST NOT 再降级一次、MUST NOT 在此处渲染出邮箱本体。
+        bio:
+          type: string
+          nullable: true
+          maxLength: 150
+          description: 自我简介，码点口径；未设置为 null（消费侧整段缺席，不留空容器）
+        avatar_key:
+          type: string
+          nullable: true
+          maxLength: 128
+          description: 头像的存储对象键，不是可直接渲染的图片地址；如何换取可寻址图片不在本契约内
+        interests:
+          type: array
+          description: 已选兴趣标签全集；未选择时是空数组，不是 null（键必出、集合可空）
+          items:
+            $ref: '#/components/schemas/InterestTagRef'
+        post_count:
+          type: integer
+          format: int64
+          nullable: true
+          description: 已发布条目数；无该统计时为 null，消费侧让该统计位整位缺席，MUST NOT 补 0
+        bookmark_count:
+          type: integer
+          format: int64
+          nullable: true
+          description: 收藏数，本人视角给真实计数。本键在两份视图的 required 集里都在，访客侧恒为 null（见 ProfilePublicView 的同名键），因此「只出现在本人视角」是错的表述——公开视图真正缺席的是 user_id 与 updated_at；口径同 post_count
+        updated_at:
+          type: string
+          format: date-time
+          description: 资料最后更新时间；每次写侧动作显式刷新（不依赖数据库自动更新）
+        created_at:
+          type: string
+          format: date-time
+          description: >-
+            资料成型时间，非空。存量账号可能在库里还没有资料行，此时该值取该主体账号行的创建时间
+            ——这是本键敢标非空的唯一依据；实现若改为可空必须回改本键并同步三份镜像。
+
+    ProfilePublicView:
+      type: object
+      description: >-
+        他人视角，九键、键序即 wire 键序。与 ProfileView 的差集恰为 {user_id, updated_at}：
+        寻址靠 handle，「我有多少收藏」和「我什么时候改的」不是访客该读的东西。
+        可空性与本人视角一致——键必出、值可 null，缺席不是本契约表达的「没有」。
+      additionalProperties: false
+      required: [handle, nickname, display_name, bio, avatar_key, interests,
+                 post_count, bookmark_count, created_at]
+      properties:
+        handle:
+          type: string
+          nullable: true
+          description: >-
+            本端点的响应里它按请求路径归一后回显，故对成功响应恒非 null；仍标 nullable
+            是因为它与 ProfileView 同名同型，两份视图的键语义不因视角而变。
+        nickname:
+          type: string
+          nullable: true
+          description: 展示名原值；访客看到的人读标识一律取 display_name，不取本键
+        display_name:
+          type: string
+          description: 与本人视角同一条降级链的产物，非 null；两处作者位逐字相同的依据
+        bio:
+          type: string
+          nullable: true
+          maxLength: 150
+        avatar_key:
+          type: string
+          nullable: true
+          maxLength: 128
+        interests:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterestTagRef'
+        post_count:
+          type: integer
+          format: int64
+          nullable: true
+          description: 公开计数；数据缺失时为 null，消费侧不留占位数字
+        bookmark_count:
+          type: integer
+          format: int64
+          nullable: true
+          description: 访客侧刻意不给真实收藏数时即为 null（键仍出），区别于「没有这个统计位」
+        created_at:
+          type: string
+          format: date-time
+
+    # 一条兴趣标签的**唯一**元素定义。它同时是 ProfileView.interests、ProfilePublicView.interests
+    # 与 GET /api/interest-tags 那三处的 items——两处刻意逐字同形，写两份 schema 就是
+    # 「一个概念的第二处出处」，前端也会被迫维护两份元素类型。改这里即三处同时改，锁值只有一份。
+    InterestTagRef:
+      type: object
+      description: >-
+        一条兴趣标签，恰三键、固定序 id → name → parent_name；三键全 required（可空性由
+        parent_name 的 nullable 表达，不是靠省略键）。同一个 id 在字典与资料里必须给出逐字相同的
+        name 与 parent_name，否则两处渲染会分叉。
+      additionalProperties: false
+      required: [id, name, parent_name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        parent_name:
+          type: string
+          nullable: true
+          description: >-
+            一级标签为 null；二级标签等于其父级的 name（给名字而不是父级 id）。
+            这条口径的前提是**一级标签的 name 唯一**——该前提由种子数据满足并在迁移层判据里断言，
+            刻意不为它建唯一索引：那条唯一性只对「父级为空」的行成立，需要部分唯一索引，
+            而 H2 与 MySQL 都不支持，正是既有迁移头注点名的「含可空列的唯一索引语义反向」陷阱。
+            后人若顺手补这个索引，会在两种引擎上得到不同的拒绝行为，那是比缺失更糟的结果。
+
+    # ── 出参：错误形状，两种且只有两种 ─────────────────────────
+    Error:
+      type: object
+      description: 恰两键、固定序 error → detail（record 声明序，禁无序映射）。不含堆栈、SQL、类名、内部路径。
+      additionalProperties: false
+      required: [error, detail]
+      properties:
+        error:
+          type: string
+          # 块式而非行内 `[A, B, C]`：消费侧 `frontend/src/lib/notice-contract.ts` 的枚举抽取器
+          # 认 `enum:` 独占一行 + `- 成员` 的在册写法（auth / home-ranking 两份皆如此），
+          # 行内数组会被判成「找不到 enum 键」而抛错。这里跟随在册风格，不放宽抽取器。
+          enum:
+            - PROFILE_NOT_FOUND
+            - HANDLE_TAKEN
+            - RENAME_THROTTLED
+          description: >-
+            封闭三枚，与域内错误枚举逐值相等；新增码须改本文件并重算锁值。
+            INVALID_HANDLE 不在其中，它是 400 的字段级失败（见 FieldErrors），理由见 info.description。
+        detail:
+          type: string
+          description: 给人读的中文；机器判据只依赖 error 码。MUST NOT 回显用户提交的 handle 原值
+
+    ProfileNotFound:
+      type: object
+      description: >-
+        404 专用，恰两键、固定序 error → handle。与 Error 不同形是本仓既有的「资源不存在」档位
+        （回显定位符、没有 detail）：不可寻址这件事不需要一句中文解释，需要的是被请求的那个标识。
+      additionalProperties: false
+      required: [error, handle]
+      properties:
+        error:
+          type: string
+          enum: [PROFILE_NOT_FOUND]
+        handle:
+          type: string
+          description: 被请求的 handle 回显，截断至 64 码点；「库内不存在」与「形态非法」在此同形同值
+
+    FieldErrors:
+      type: object
+      description: >-
+        400 字段级校验失败，恰一键。errors 至多一项——一次只报一个字段是本仓口径，
+        本域可能出现的字段名只有 handle（形态非法）与 tag_ids（超限、重复、字典里没有）
+        与 nickname / bio（码点越界）。请求体整体不可解析时归到字段 body，同样走本形状。
+      additionalProperties: false
+      required: [errors]
+      properties:
+        errors:
+          type: object
+          description: >-
+            字段名 → 中文文案。这是本文件唯一不加 additionalProperties: false 的对象——
+            它的键就是「哪个字段错了」这件事本身，闭合它等于取消这条档位。
+          additionalProperties:
+            type: string
+
+    # ── 出参：401 与 403 各一档，都刻意不借本域 Error ───────────
+    Unauthenticated:
+      type: object
+      description: >-
+        四条 profile 端点的 401 专用。不复用本域 Error 的理由见 info.description——本域三枚码
+        没有一枚描述「凭据不可用」。五种成因（无头、前缀非 Bearer、令牌值为空、认证接缝未装配、
+        令牌不存活）在这里合流为逐字节相同的响应，不分档。
+      additionalProperties: false
+      # 刻意写成块式而不是行内 `[error, detail]`：消费侧 `frontend/src/lib/notice-contract.ts`
+      # 用行内那一串作为定位 `Error` schema 的唯一锚点（命中数 ≠ 1 即抛错，防差集比对假达标）。
+      # 本档与上方 `Error` 同形，若也用行式，全文件就有两处锚点，前端注册本契约时无法唯一定位。
+      # 改这里不会放松任何判据：required 的成员与语义逐字不变，只换 YAML 写法。
+      required:
+        - error
+        - detail
+      properties:
+        error:
+          type: string
+          enum: [UNAUTHENTICATED]
+        detail:
+          type: string
+          description: >-
+            固定一句中文人读文案（与仓内既有的「缺少或无效的访问令牌」同一出处，不另写第二份）。
+            消费侧把它当未登录状态渲染，MUST NOT 把 UNAUTHENTICATED 这个词写进用户可见提示目录
+
+    # ── 入参 ────────────────────────────────────────────────
+    ProfileUpdateRequest:
+      type: object
+      description: 整体替换语义：两键都必给，null 是「清空」而不是「不动」。
+      additionalProperties: false
+      required: [nickname, bio]
+      properties:
+        nickname:
+          type: string
+          nullable: true
+          minLength: 2
+          maxLength: 24
+          description: 码点口径；越界走 400 归字段 nickname
+        bio:
+          type: string
+          nullable: true
+          maxLength: 150
+          description: 码点口径；越界走 400 归字段 bio
+
+    # handle 的 pattern 在本文件里有两处、且刻意不同形（不是笔误）：
+    # 出参（ProfileView.handle）是 ^[a-z0-9_]{4,15}$ —— 落库值恒为归一后的小写；
+    # 入参（下面的 HandleUpdateRequest.handle）放宽到允许 A-Z —— 规格那条「大写输入归一后判重」
+    # 要求 Alice_01 能真的到达服务端并被判成冲突。若入参也闭合成小写集，按本契约生成的客户端
+    # 会在本地就拒发大写输入，那条承诺变成不可观察，且判重逻辑（唯一真值在归一之后）永不被测到。
+    HandleUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [handle]
+      properties:
+        handle:
+          type: string
+          pattern: '^[a-zA-Z0-9_]{4,15}$'
+          description: >-
+            入参允许大写（用户会这么打），服务端先归一为小写再做形态判定与判重，
+            因此 Alice_01 与 alice_01 是同一个值、不是两个可分别注册的标识。
+            形态与占用是两条独立通路：前者 400 字段级、后者 409 HANDLE_TAKEN。
+
+    InterestReplaceRequest:
+      type: object
+      description: 请求体即新全集；空数组即清空。
+      additionalProperties: false
+      required: [tag_ids]
+      properties:
+        tag_ids:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          description: 单次至多 5 个标签 id（超集即 400 归字段 tag_ids），整批替换、天然幂等
+          items:
+            type: integer
+            format: int64
+
+  responses:
+    Unauthenticated:
+      description: 凭据不可用；五种成因合流为同一响应，不按成因分档
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Unauthenticated'
+    FieldRejected:
+      description: 字段级校验失败 → {"errors":{"<字段>":"中文文案"}}，一次只报一个字段
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FieldErrors'
+    RenameThrottled:
+      description: >-
+        RENAME_THROTTLED——昵称或 handle 的改名频率触顶（昵称 7 天 ≤ 2 次、handle 30 天 ≤ 1 次）。
+        等待时机只有 Retry-After 这一个出口：体里不含窗口天数与配额数字，另有专门的错误码字串
+        不得出现在用户可见文案里。
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: 距下一次可重试的剩余正整数秒；客户端倒计时的唯一数据源
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ChainMisconfiguration:
+      description: >-
+        安全链漏放行的**配置事故**形态：响应体为空（去空白后是空串），没有 {error, detail}。
+        它不是业务态、不是未登录、也不是空数据；出现即说明该匿名公开路径没被放行，
+        消费侧归为通用失败并记一条实现侧日志，用户侧不出任何诊断细节。
+        本响应刻意不带 content——「空体」正是它的全部形状。

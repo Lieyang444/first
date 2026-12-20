@@ -8,7 +8,7 @@
 
 ## D-1 资料另立视图，不碰 `UserPublic`
 
-`UserPublic` 四字段是闭合白名单（`AuthDtos.java:44-52`），扩一个键就是放开一个键，且会连带认证域契约锁值与 15 条端点计数断言。改为新增 `ProfileView`（本人视角）与 `ProfilePublicView`（他人视角），两份都是登记在册的具名 record。**两份视图的键集差集固定**：私密与派生字段在公开视图里是 `null` 而不是缺席（键必出、值可 null，`api-conventions.md` §2「可空字段照常输出并带 null，不省略键」）。
+`UserPublic` 四字段是闭合白名单（`AuthDtos.java:44-52`），扩一个键就是放开一个键，且会连带认证域契约锁值与 15 条端点计数断言。改为新增 `ProfileView`（本人视角）与 `ProfilePublicView`（他人视角），两份都是登记在册的具名 record。**两份视图的键集差集固定**：实测差集恰为 `{user_id, updated_at}`（11 键对 9 键），差集里的那些键在公开视图里是**整键缺席**而不是置 `null`——把一个对外不该存在的键摆成 `null`，等于对访客宣称「这里有值、只是不给你看」，而缺席才表达「这份事实对你不存在」。「键必出、值可为 null」讲的是**另一件事、另一批键**：两份视图都有的可空字段（`bio`/`avatar_key`）在未设置时键仍在场、值为 `null`（`api-conventions.md` §2「可空字段照常输出并带 null，不省略键」）；本域另有一枚 `bookmark_count` 两份都在、访客侧恒为 `null`，它不是差集成员，那条口径见契约的公开视图条目，别拿它来推翻上面那句差集判断。
 
 备选：给 `UserPublic` 加 `nickname`。否决——认证域白名单是安全边界而非省事开关。
 
@@ -19,6 +19,8 @@
 度量取公开产品的真实值并按最小必要收窄（PIPL 第 5/6/19 条）：昵称 2–24 码点（X 显示名 50、Reddit 30、Discord display 1–32 非唯一、小红书 2–24）；handle `^[a-z0-9_]{4,15}$`（X 4–15 仅 `A–Z0–9_`、Discord 强制小写全站唯一）；简介 150 码点（Instagram 150、X 160、Reddit 200）。**这组数字是按外部真实值收窄的产品决定，不是仓内既有约束**，人若要改，改一处（规则常量 + 契约 + 文案）即可。
 
 频率：昵称 7 天 ≤ 2 次、handle 30 天 ≤ 1 次；证据落 `nickname_change_log(user_id, old_value, new_value, occurred_at)`，第一天就建，不留「以后补」。
+
+**DDL 列宽取上界度量值的 ×2（实施期实测决定，2026-12-19）**：`user_profile.nickname` `VARCHAR(48)`、`bio` `VARCHAR(400)`、`nickname_change_log` 的 `old_value`/`new_value` 各 `VARCHAR(48)`；`handle` 不放大（`^[a-z0-9_]{4,15}$` 是 ASCII 闭集，15 字符即物理上界）。依据是两库对「长度」的计数单位不同：实测 H2 2.5.252 `MODE=MySQL` 下 `CHARACTER_LENGTH('🧭🧭') = 4`——它按 **UTF-16 code unit** 计，一枚非 BMP emoji 占 2，故 `VARCHAR(24)` 会拒掉 24 枚合法 emoji；MySQL 的 `utf8mb4` `VARCHAR(n)` 按**字符**计，同样 24 枚能存。若列宽与上界度量值同数，就出现「应用层放行、库层拒收」的 500，而应用层的 24 码点校验本身是正确的。**校验口径一字未动**：契约 `maxLength: 24`（`contracts/user-profile.openapi.yaml:292`）与 `ProfileRules` 的 `codePointCount` 判据（`backend/src/main/java/com/example/app/userprofile/ProfileRules.java:90`）都保持原值——放大的是物理容器，不是产品度量；把库列当校验手段会让同一份输入在两库得到不同状态码。V11 未入库跟踪，本次调整无迁移风险。
 
 ## D-3 展示名降级链是唯一出处
 
@@ -38,7 +40,7 @@
 
 ## D-6 404 走 `notFound()`，409 走 profile-failure
 
-`/u/{handle}` 不存在时有两条等价路径：（甲）归一层加一条 `isExactly(keys, ['error','handle'])` → `resource_missing`；（乙）RSC 侧直接 `notFound()`，由域内 `app/(account)/not-found.tsx` 承载，有 `app/(posts)/not-found.tsx` 先例。**裁决：乙**——更省，且「整页不可寻址」本来就该是页面级 Q0 而不是区块级失败。写侧的 `409 {error:"HANDLE_TAKEN"}` 则必须由新增的 `components/profile/profile-failure.ts` 产出字段级 `field_check` 并把字段键定位为 `handle`（不落整页错误），429 同理由该层单独分支（`RATE_LIMITED` 在 `AUTH_ISSUE_CODES` 封闭集内，目录侧不能动，`lib/notices.ts:9-10` 明令目录不含认证域条目，R7-S1）。
+`/u/{handle}` 不存在时有两条等价路径：（甲）归一层加一条 `isExactly(keys, ['error','handle'])` → `resource_missing`；（乙）RSC 侧直接 `notFound()`，由域内 `app/(account)/not-found.tsx` 承载，有 `app/(posts)/not-found.tsx` 先例。**裁决：乙**——更省，且「整页不可寻址」本来就该是页面级 Q0 而不是区块级失败。写侧的 `409 {error:"HANDLE_TAKEN"}` 则必须由新增的 `components/profile/profile-failure.ts` 产出字段级 `field_check` 并把字段键定位为 `handle`（不落整页错误），429 同理由该层单独分支，**分支键是本域码 `RENAME_THROTTLED`**（契约 `Error` 枚举恰三枚 `PROFILE_NOT_FOUND`/`HANDLE_TAKEN`/`RENAME_THROTTLED`，`contracts/user-profile.openapi.yaml:424-427`；消费侧码表与分支已按它落地：`frontend/src/lib/notice-normalize.ts:53` 与 `:296-299`——后者把它归为通用失败，因为目录里没有一档能如实陈述「改名太频繁」）。**MUST NOT 拿认证域的 `RATE_LIMITED` 当本域 429 的分支键**：它是 `AUTH_ISSUE_CODES` 封闭集合内的认证域档位（`lib/notices.ts:93`、`:105`），本目录按 R7-S1 就不含认证域条目（`lib/notices.ts:9`），而本域后端从不发它——按它分支的后果是 §5.4 的「太频繁 + 还要等多久」分支永不触发，症状只是「有失败提示、唯独没有等待时长」，不是任何既有判据会直接判红的形态。等待时长的唯一出口是 429 的 `Retry-After` 头（规格第 4 条 Requirement），实测前端目前还没有任何读取点。
 
 因此**归一层的改动排在页面之前**：`PROFILE_CONTRACT_CODES` 码集（按 R15 与 `contracts/user-profile.openapi.yaml` 的枚举做差集测试，不手抄）+ profile-failure 分支 + 对应测试。
 
@@ -59,7 +61,7 @@
 
 ## D-10 可空性在 schema 单点定义，UI 只认归一后的 null
 
-后端可完全不回该键 → `.nullish()`；后端明写 null → `.nullable()`；只有派生/集合类字段允许 `.default()`。本域 `bio`/`avatarKey`/`website` 用 `.nullish()`，公开视图事实行用 `.nullable()`（范本 `content/post-engagement.ts:103-106`、`content/attractions.ts:45-52`）。缺什么就少什么、不少形状：`bio` 为 null 则整段缺席不留空 `<p>`；计数缺键则该位整位缺席，绝不补 `0` 或 `NaN`（`content/posts.ts:95`、`:172` 在册禁例）；时间不可解析则不渲染 `<time>`（一个 Invalid Date 比没有日期更糟，`components/posts/comment-item.tsx:90`）。日志分级：数据「少」是 `warn`、「读不到」是 `error`。
+后端可完全不回该键 → `.nullish()`；后端明写 null → `.nullable()`；只有派生/集合类字段允许 `.default()`。本域 `bio`/`avatar_key` 用 `.nullish()`（实测 `frontend/src/content/profile.ts:101-102`；两枚计数 `post_count`/`bookmark_count` 同为 `.nullish()` 且 MUST NOT `.default(0)`，实测 `:104-105`），`handle`/`nickname` 与公开视图事实行用 `.nullable()`（实测 `:98-99`、`:123-124`；后端明写 null 且键必出；`.nullish()`/`.nullable()` 的在册范本是 `content/post-engagement.ts:103-106`、`content/attractions.ts:45-52`）。**原清单里的 `website` 已删——本域根本没有这个字段**（全仓 `contracts/user-profile.openapi.yaml` 的 11 键与 `content/profile.ts` 的 schema 都无该键，它是从别域范本顺手抄来的幽灵项，照它写会得到一个永远为 undefined 的"可空字段"）。缺什么就少什么、不少形状：`bio` 为 null 则整段缺席不留空 `<p>`；计数缺键则该位整位缺席，绝不补 `0` 或 `NaN`（`content/posts.ts:95`、`:172` 在册禁例）；时间不可解析则不渲染 `<time>`（一个 Invalid Date 比没有日期更糟，`components/posts/comment-item.tsx:90`）。日志分级：数据「少」是 `warn`、「读不到」是 `error`。
 
 ## D-11 写侧不用乐观，开关型动作用唯一在册时序
 
@@ -75,4 +77,4 @@
 
 1. 报告 §3.3/§6 的迁移切分自相矛盾（一处「V13/V14 + 三张表」，另一处把四张 DM 表全写进 `V13`）。本次把表按链重新归口：A 链 V11（资料四表）、B 链 V12（通知两表 + `dm_block`）、C 链 V13（会话三表 + 举报表），一链一迁移，避免 C 链的拉黑表被 B 链的过滤分支引用却不存在的死锁。
 2. 报告 §5 称「历史署名不追溯（改名后旧通知与消息仍显示当时快照）」，但同一份报告 §4.2 又要求 actor 展示走批量端口实时解析。两者不可同时成立。本单元裁决：**内容快照冻结（`snapshot_title`/`snapshot_excerpt` 落库），人名不冻结（实时解析）**。落一份人名快照会造出第二处名字出处，且与降级链唯一出处冲突。该裁决须在 ADR-0014 里写成 rename 的可观察后果。
-3. 报告只给 HTTP 状态码与「稳定错误码」纪律，未给码名字符串。本单元的 `ProfileIssue` 码名（`HANDLE_TAKEN`、`PROFILE_NOT_FOUND`、`RENAME_THROTTLED`、`INVALID_HANDLE`）是**本变更自行设计**，命名沿用仓内 SCREAMING_SNAKE 与域内枚举惯例（`AuthIssue` 10 常量各带 status + detail），并同批进契约枚举。
+3. 报告只给 HTTP 状态码与「稳定错误码」纪律，未给码名字符串。本单元的 `ProfileIssue` 码名（`HANDLE_TAKEN`、`PROFILE_NOT_FOUND`、`RENAME_THROTTLED`、`INVALID_HANDLE`）是**本变更自行设计**，命名沿用仓内 SCREAMING_SNAKE 与域内枚举惯例（`AuthIssue` 10 常量各带 status + detail）。**但「同批进契约枚举」只适用于前三枚**：契约 `Error.error` 的 enum 恰三枚 `PROFILE_NOT_FOUND`/`HANDLE_TAKEN`/`RENAME_THROTTLED`（实测 `contracts/user-profile.openapi.yaml:424-427`），`INVALID_HANDLE` 走 400 的字段级形状 `{"errors":{"handle":…}}`、**刻意不入枚举**——「形态非法」与「已被占用」是两条独立通路（前者可改输入立刻重试、后者要换一个值），把前者塞进那三枚会让同一成因有两种对外形态（同一口径见检查点 §7 与 `contracts/user-profile.openapi.yaml:527`）。

@@ -57,6 +57,19 @@ paths:
             type: string
             enum: [createdAt, upVoteCount, commentCount]
             default: createdAt
+        - name: author
+          in: query
+          required: false
+          description: |
+            按作者定位符（handle）过滤。add-user-profile 唯一新增面：值域是 user_profile.handle，
+            本端点不校验其形态——不匹配（无论形态非法还是库内无此人）一律走 200 空 items，
+            与 summary「无数据时 items 为空数组，不是 404」同口径。刻意不校验形态的理由有两条：
+            一是校验就要把 handle 形态常量复制进 post 域，而 userprofile 已经消费 post 域的
+            PostAuthorDirectory，复制会造出第二处形态真值、端口化则造出 post↔userprofile 环；
+            二是前端只可能从 ProfileView.handle 取值，非法形态在真实链路上不可达，
+            给一条不可达的 400 就是判不了红的死约束。
+          schema:
+            type: string
       responses:
         '200':
           content:

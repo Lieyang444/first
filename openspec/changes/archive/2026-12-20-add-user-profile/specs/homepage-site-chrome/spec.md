@@ -11,7 +11,7 @@
 
 #### Scenario: 主 CTA 文案整页唯一
 - **WHEN** `npm run build` 后检查首页 HTML
-- **THEN** `>Stuck in China? Ask now<` 出现恰好一次（顶栏 CTA 使用独立文案）
+- **THEN** `>Ask TripCopilot<` 出现恰好一次（顶栏 CTA 使用独立文案，不沿用 `AI_CTA.label`）
 
 #### Scenario: 未登录时顶栏给登录入口而非隐藏
 
@@ -21,7 +21,7 @@
 #### Scenario: 已登录时顶栏给个人中心入口
 
 - **WHEN** 测试注入凭据后渲染顶栏
-- **THEN** 账号区呈现指向个人中心的入口，链接经 `navHref()` 派生而非裸 href 字面量
+- **THEN** 账号区呈现指向个人中心的入口，链接由 `ROUTES.ME` 在册常量派生而非裸 href 字面量
 
 #### Scenario: 首帧不闪账号入口且窄屏不溢出
 

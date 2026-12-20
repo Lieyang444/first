@@ -9,7 +9,7 @@
 
 `稳态规格出处` = `openspec/specs/**/*.md` 中逐字写出该端点路径模板（变量名归一后精确相等）的规格文件；多个用 ` + ` 连接。`—` 表示该端点尚未出现在任何稳态规格里——通常是它所属的变更还在途、尚未归档进 `openspec/specs/`，不等于“该行为没有规格约束”。
 
-## 端点总览（40 条 operation）
+## 端点总览（46 条 operation）
 
 | 方法 | 端点 | 契约文件 | operationId | 稳态规格出处 | 锁值 |
 | --- | --- | --- | --- | --- | --- |
@@ -48,10 +48,16 @@
 | DELETE | `/api/admin/recommend-slots/{id}` | `home-ranking.openapi.yaml` | `deleteRecommendSlot` | `—` | `864af506` |
 | GET | `/api/home/hot-posts` | `home-ranking.openapi.yaml` | `getHotPosts` | `openspec/specs/homepage-data-aggregation/spec.md` | `864af506` |
 | GET | `/api/home/top-spots` | `home-ranking.openapi.yaml` | `getTopSpots` | `openspec/specs/homepage-data-aggregation/spec.md` + `openspec/specs/homepage-top-spots/spec.md` + `openspec/specs/typed-response-surface/spec.md` | `864af506` |
-| GET | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `50b8a1c5` |
-| POST | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `50b8a1c5` |
-| GET | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `50b8a1c5` |
-| PUT | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `50b8a1c5` |
-| DELETE | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `50b8a1c5` |
+| GET | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
+| POST | `/api/posts` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
+| GET | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
+| PUT | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
+| DELETE | `/api/posts/{postId}` | `posts.openapi.yaml` | _(未声明)_ | `openspec/specs/posts/spec.md` | `911e6803` |
+| GET | `/api/interest-tags` | `user-profile.openapi.yaml` | `listInterestTags` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
+| PUT | `/api/me/handle` | `user-profile.openapi.yaml` | `updateMyHandle` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
+| PUT | `/api/me/interests` | `user-profile.openapi.yaml` | `replaceMyInterests` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
+| GET | `/api/me/profile` | `user-profile.openapi.yaml` | `getMyProfile` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
+| PUT | `/api/me/profile` | `user-profile.openapi.yaml` | `updateMyProfile` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
+| GET | `/api/users/{handle}` | `user-profile.openapi.yaml` | `getUserByHandle` | `openspec/specs/user-profile/spec.md` | `663d8fdb` |
 
 改任一契约后跑 make contract-doc 重新生成（唯一写盘路径）：openspec/changes/add-openapi-integration/specs/openapi-contracts/spec.md
